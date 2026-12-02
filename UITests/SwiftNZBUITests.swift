@@ -70,7 +70,7 @@ final class SwiftNZBUITests: XCTestCase {
         let before = queued()
         XCTAssertEqual(before.count, 2)
         task("move a queued download up") {
-            tap(app.buttons["Edit"])
+            tap(app.buttons["Reorder"])
             let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
             XCTAssertTrue(handles.firstMatch.waitForExistence(timeout: 5))
             snapshot("queue-reorder")
@@ -95,7 +95,7 @@ final class SwiftNZBUITests: XCTestCase {
         let smalls = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'small, '"))
         let count = smalls.count   // test2 and test4 each finished one
         task("delete a finished download") {
-            tap(app.buttons["Edit"])
+            tap(app.buttons["Select"])
             tap(jobRow("small"))
             tap(app.buttons["Delete"])
         }

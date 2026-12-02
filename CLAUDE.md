@@ -35,7 +35,7 @@ xcodebuild -project SwiftNZB.xcodeproj -scheme SwiftNZB \
   swift test` (likewise PAR2Kit). This is a deliberate deviation from iobs (which has no
   packages); the protocol/decoder/Reed-Solomon math demands isolated tests.
 - Treat `** BUILD SUCCEEDED **` as success.
-- **UI tests:** `scripts/ui_tests.py` (iPhone + iPad by default, `--sim "<name>"` for others). It
+- **UI tests:** `scripts/ui_tests.py` (iPhone, iPad and iPhone Duo by default, `--sim "<name>"` for others). It
   starts `scripts/fake_nntp.py` — a local NNTP server serving seeded fixture NZBs, with `@slow` and
   `@missing` articles for pause/cancel and damage paths — erases dedicated "<name> (UI Tests)"
   simulators (servers live in iCloud KVS and survive uninstall; the free tier lives in the
@@ -151,8 +151,12 @@ SwiftNZBWidgets/             Live Activity (WidgetKit)
   is auto-extracted at build — don't hand-edit it.
 - **Numbers in SwiftUI `Text("\(int)")` get a locale thousands separator.** For ports, byte
   counts, speeds, connection counts, IDs use `Text(verbatim:)`.
-- `.glassProminent` adds its own padding — size icon controls with a fixed tinted circle
-  (`CircleActionButton`), not frame+padding alone.
+- Screen actions go in the toolbar as `Label`/`Button(_:systemImage:)` items (title + symbol, no
+  text-only buttons): on iPhone Duo the system moves them into the side bar, and a text-only item
+  pins a horizontal bar that costs the outer display a row of height. Don't reach for custom
+  in-content action rows or override bar placement.
+- List/detail screens (Queue, Downloads) are a `NavigationSplitView` driven by
+  `AppRouter.selection`, so iPhone Duo's inner display and iPad show the job beside the list.
 - Adding a field to any Codable model / payload → use `decodeIfPresent` defaults
   (migration + cross-version safety).
 - `@Observable` + a `didSet` on a stored property is safe: the macro moves the observer onto the

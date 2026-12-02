@@ -9,8 +9,8 @@ keychain. Screenshots, metrics-<device>.jsonl, the xcodebuild log and the result
 land in /tmp/swiftnzb-uitests-*/ — under /tmp because the simulated app and test runner can read
 and write there, and not inside your home folder.
 
-  scripts/ui_tests.py                                   # iPhone 18 Pro + iPad Pro 13-inch (M5)
-  scripts/ui_tests.py --sim "iPhone Duo"
+  scripts/ui_tests.py                                   # iPhone 18 Pro, iPad Pro 13-inch (M5), iPhone Duo
+  scripts/ui_tests.py --sim "iPhone 17e"
   scripts/ui_tests.py --only /SwiftNZBUITests/test3PauseResumeCancel
 """
 import argparse, glob, json, os, subprocess, sys, tempfile
@@ -56,7 +56,7 @@ def main():
     ap.add_argument("--sim", action="append", help="simulator name (repeatable)")
     ap.add_argument("--only", action="append", default=[], help="test filter appended to SwiftNZBUITests, e.g. /SwiftNZBUITests/test3PauseResumeCancel (later tests build on earlier ones)")
     args = ap.parse_args()
-    sims = test_simulators(args.sim or ["iPhone 18 Pro", "iPad Pro 13-inch (M5)"])
+    sims = test_simulators(args.sim or ["iPhone 18 Pro", "iPad Pro 13-inch (M5)", "iPhone Duo"])
 
     out = tempfile.mkdtemp(prefix="swiftnzb-uitests-", dir="/tmp")
     fixtures = os.path.join(out, "fixtures")
