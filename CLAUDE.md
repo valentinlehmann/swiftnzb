@@ -35,6 +35,13 @@ xcodebuild -project SwiftNZB.xcodeproj -scheme SwiftNZB \
   swift test` (likewise PAR2Kit). This is a deliberate deviation from iobs (which has no
   packages); the protocol/decoder/Reed-Solomon math demands isolated tests.
 - Treat `** BUILD SUCCEEDED **` as success.
+- **UI tests:** `scripts/ui_tests.py` (iPhone + iPad by default, `--sim "<name>"` for others). It
+  starts `scripts/fake_nntp.py` — a local NNTP server serving seeded fixture NZBs, with `@slow` and
+  `@missing` articles for pause/cancel and damage paths — erases dedicated "<name> (UI Tests)"
+  simulators (servers live in iCloud KVS and survive uninstall; the free tier lives in the
+  keychain), runs `UITests/`, and prints taps and seconds per user task. Screenshots of the key
+  screens land in `/tmp/swiftnzb-uitests-*/<device>/` — run on `main` and on a branch for a PR's
+  before/after. No real server, account or free slot is touched.
 
 ## Architecture
 
