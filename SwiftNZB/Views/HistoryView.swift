@@ -37,11 +37,12 @@ enum HistorySort: String, CaseIterable, Identifiable {
 }
 
 struct HistoryView: View {
+    @Binding var selection: UUID?
     @State private var manager = DownloadManager.shared
     @State private var sort: HistorySort = .date
     @State private var ascending = false
     @State private var editing = false
-    @State private var selection = Set<UUID>()
+    @State private var checked = Set<UUID>()
     @State private var confirmingClearAll = false
     @State private var query = ""
 
@@ -63,9 +64,8 @@ struct HistoryView: View {
         }
         .searchable(text: $query, prompt: "Search downloads")
         .navigationTitle("Downloads")
-        .navigationDestination(for: UUID.self) { JobDetailView(jobID: $0) }
         .toolbar { toolbar }
-        .onChange(of: editing) { _, isEditing in if !isEditing { selection.removeAll() } }
+        .onChange(of: editing) { _, isEditing in if !isEditing { checked.removeAll() } }
         .confirmationDialog("Clear all entries?", isPresented: $confirmingClearAll, titleVisibility: .visible) {
             Button("Clear All", role: .destructive) { manager.clearHistory() }
             Button("Cancel", role: .cancel) {}
@@ -77,7 +77,7 @@ struct HistoryView: View {
     // MARK: - List
 
     private var listContent: some View {
-        List {
+        List(selection: $selection) {
             ForEach(jobs) { job in
                 if editing {
                     Button { toggle(job.id) } label: {
@@ -87,7 +87,7 @@ struct HistoryView: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(selection.contains(job.id) ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAddTraits(checked.contains(job.id) ? [.isButton, .isSelected] : .isButton)
                 } else {
                     NavigationLink(value: job.id) { row(job) }
                         .swipeActions(allowsFullSwipe: false) {
@@ -132,7 +132,7 @@ struct HistoryView: View {
     }
 
     private func selectionMark(_ id: UUID) -> some View {
-        CheckboxView(isChecked: selection.contains(id))
+        CheckboxView(isChecked: checked.contains(id))
     }
 
     // MARK: - Toolbar
@@ -141,20 +141,23 @@ struct HistoryView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             if !manager.historyJobs.isEmpty {
-                Button(editing ? "Done" : "Edit") {
+                // Symbols rather than "Edit"/"Done" text, so iPhone Duo can put these in its side bar.
+                Button {
                     withAnimation { editing.toggle() }
+                } label: {
+                    Label(editing ? "Done" : "Select", systemImage: editing ? "checkmark" : "checkmark.circle")
                 }
             }
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if editing {
                 Button(role: .destructive) {
-                    manager.removeFromHistory(selection)
-                    selection.removeAll()
+                    manager.removeFromHistory(checked)
+                    checked.removeAll()
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
-                .disabled(selection.isEmpty)
+                .disabled(checked.isEmpty)
             } else if !manager.historyJobs.isEmpty {
                 Menu {
                     Section("Sort By") {
@@ -167,7 +170,8 @@ struct HistoryView: View {
                         Label("Clear All", systemImage: "trash")
                     }
                 } label: {
-                    Label("Options", systemImage: "ellipsis.circle")
+                    // Not an ellipsis: that symbol belongs to the system overflow menu.
+                    Label("Options", systemImage: "arrow.up.arrow.down")
                 }
             }
         }
@@ -201,7 +205,7 @@ struct HistoryView: View {
     // MARK: - Helpers
 
     private func toggle(_ id: UUID) {
-        if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
+        if checked.contains(id) { checked.remove(id) } else { checked.insert(id) }
     }
 
     private func dateText(_ job: DownloadJob) -> String {

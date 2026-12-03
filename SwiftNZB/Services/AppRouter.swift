@@ -33,15 +33,16 @@ final class AppRouter {
         #endif
         return .queue
     }()
-    /// Navigation stack per section, so a deep link ("your download finished") can push the job's
-    /// own screen instead of dropping the user on a list to go find it.
-    var paths: [AppSection: [UUID]] = [:]
+    /// Selected job per section, so a deep link ("your download finished") can open the job's own
+    /// screen instead of dropping the user on a list to go find it. A split view shows it beside the
+    /// list on a wide display and pushes it on a narrow one.
+    var selection: [AppSection: UUID] = [:]
 
     private init() {}
 
     /// Switch to `section` and open `jobID` there.
     func show(_ jobID: UUID, in section: AppSection) {
         self.section = section
-        paths[section] = [jobID]
+        selection[section] = jobID
     }
 }

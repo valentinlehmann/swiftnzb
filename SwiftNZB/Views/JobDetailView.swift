@@ -25,10 +25,6 @@ struct JobDetailView: View {
                 if let step = job.currentStep {
                     Section { stageBanner(step) }
                 }
-                if hasControls(job) {
-                    Section { controls(job) }
-                        .listRowBackground(Color.clear)
-                }
                 if let error = job.errorMessage {
                     Section { Label(error, systemImage: "exclamationmark.triangle").font(.callout) }
                 }
@@ -37,6 +33,15 @@ struct JobDetailView: View {
             .navigationTitle(job.name)
             .navigationBarTitleDisplayMode(.inline)
             .navigationSubtitle(job.status.title)
+            .toolbar { actions(job) }
+            // On the List, not the toolbar button: when space runs short the system moves the
+            // button into the overflow menu, and a dialog hung off a menu item never presents.
+            .confirmationDialog("Cancel this download?", isPresented: $confirmingCancel, titleVisibility: .visible) {
+                Button("Cancel Download", role: .destructive) { manager.cancel(jobID) }
+                Button("Keep Downloading", role: .cancel) {}
+            } message: {
+                Text("SwiftNZB deletes the partly downloaded files.")
+            }
             .alert("Archive Password", isPresented: $askingForPassword) {
                 TextField("Password", text: $passwordInput)
                 Button("Extract") {
@@ -47,12 +52,6 @@ struct JobDetailView: View {
                 Button("Cancel", role: .cancel) { passwordInput = "" }
             } message: {
                 Text("This archive needs a password. Indexer NZBs usually carry one, this one didn't.")
-            }
-            .confirmationDialog("Cancel this download?", isPresented: $confirmingCancel, titleVisibility: .visible) {
-                Button("Cancel Download", role: .destructive) { manager.cancel(jobID) }
-                Button("Keep Downloading", role: .cancel) {}
-            } message: {
-                Text("SwiftNZB deletes the partly downloaded files.")
             }
         } else {
             ContentUnavailableView("Download Removed", systemImage: "tray")
@@ -238,16 +237,6 @@ struct JobDetailView: View {
         (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     }
 
-    /// Whether `controls` renders any button at all — a finished download with nothing to retry has
-    /// none, and an empty glass row reads as a glitch.
-    private func hasControls(_ job: DownloadJob) -> Bool {
-        switch job.status {
-        case .downloading, .queued, .paused, .failed: return true
-        case .completed: return canExtractAgain(job)
-        default: return !job.status.isTerminal
-        }
-    }
-
     private func canExtractAgain(_ job: DownloadJob) -> Bool {
         job.files.contains { $0.kind == .archivePart }
     }
@@ -268,35 +257,38 @@ struct JobDetailView: View {
         if needsPassword { askingForPassword = true }
     }
 
-    @ViewBuilder
-    private func controls(_ job: DownloadJob) -> some View {
-        GlassEffectContainer(spacing: 24) {
-            HStack(spacing: 24) {
-                Spacer()
-                switch job.status {
-                case .downloading, .queued:
-                    CircleActionButton(systemImage: "pause.fill", label: "Pause", tint: .orange, prominent: true) { manager.pause(job.id) }
-                case .paused, .failed:
-                    CircleActionButton(systemImage: "play.fill", label: "Resume", tint: .green, prominent: true) { manager.resume(job.id) }
-                case .completed:
-                    // Extraction can fail for a fixable reason (password, damaged volume) while the
-                    // archives survive in the completed folder — retry without re-downloading.
-                    if canExtractAgain(job) {
-                        if isExtracting {
-                            ProgressView().frame(width: 44, height: 44)
-                        } else {
-                            CircleActionButton(systemImage: "shippingbox", label: "Extract Again", tint: .purple) {
-                                Task { await extract(job.id, password: nil) }
-                            }
+    /// The job's actions live in the toolbar, so iPhone Duo shows them in its side bar next to
+    /// Back. Each has a title as well as a symbol: the system uses the title in the overflow menu.
+    @ToolbarContentBuilder
+    private func actions(_ job: DownloadJob) -> some ToolbarContent {
+        // Two items, always there, with the status inside: a group that switches on the status is
+        // rebuilt on every progress tick of the running job, and a Pause or Cancel tap landing
+        // mid-rebuild is lost.
+        ToolbarItem(placement: .primaryAction) {
+            switch job.status {
+            case .downloading, .queued:
+                Button("Pause", systemImage: "pause.fill") { manager.pause(job.id) }
+            case .paused, .failed:
+                Button("Resume", systemImage: "play.fill") { manager.resume(job.id) }
+            case .completed:
+                // Extraction can fail for a fixable reason (password, damaged volume) while the
+                // archives survive in the completed folder — retry without re-downloading.
+                if canExtractAgain(job) {
+                    if isExtracting {
+                        ProgressView()
+                    } else {
+                        Button("Extract Again", systemImage: "shippingbox") {
+                            Task { await extract(job.id, password: nil) }
                         }
                     }
-                default:
-                    EmptyView()
                 }
-                if !job.status.isTerminal {
-                    CircleActionButton(systemImage: "xmark", label: "Cancel Download", tint: .red, role: .destructive) { confirmingCancel = true }
-                }
-                Spacer()
+            default:
+                EmptyView()
+            }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            if !job.status.isTerminal {
+                Button("Cancel Download", systemImage: "xmark.circle", role: .destructive) { confirmingCancel = true }
             }
         }
     }
