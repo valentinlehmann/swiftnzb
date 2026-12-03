@@ -65,8 +65,8 @@ struct AddServerView: View {
                         switch viewModel.testState {
                         case .idle: EmptyView()
                         case .testing: ProgressView()
-                        case .success: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        case .failure: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                        case .success: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Connected")
+                        case .failure: Image(systemName: "xmark.circle.fill").foregroundStyle(.red).accessibilityLabel("Failed")
                         }
                     }
                 }

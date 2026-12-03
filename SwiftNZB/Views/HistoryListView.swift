@@ -172,7 +172,6 @@ struct HistoryListView: View {
         }
     }
 
-
     private func sorted(_ list: [DownloadJob]) -> [DownloadJob] {
         let ascendingOrder: [DownloadJob]
         switch sort {

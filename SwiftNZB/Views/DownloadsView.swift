@@ -155,6 +155,7 @@ struct DownloadsView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "sparkles")
                         .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("^[\(entitlements.freeDownloadsRemaining) free download](inflect: true) left")
                             .font(.subheadline.weight(.medium))
@@ -163,6 +164,7 @@ struct DownloadsView: View {
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)

@@ -268,6 +268,8 @@ struct PAR2RecoverySet {
         let md5_16k = Array(body[32..<48])
         let length = Int(clamping: body.u64LE(48))   // clamp so an absurd length can't trap
         let nameBytes = Array(body[56...]).prefix { $0 != 0 }
+        // Lossy on purpose: a name with invalid UTF-8 still identifies the file.
+        // swiftlint:disable:next optional_data_string_conversion
         let name = String(decoding: nameBytes, as: UTF8.self)
         return PAR2FileDescription(fileID: fileID, fullMD5: fullMD5, md5_16k: md5_16k, length: length, name: name)
     }

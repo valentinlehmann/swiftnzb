@@ -198,6 +198,7 @@ struct JobDetailView: View {
                 Image(systemName: FileKind.symbol(forFilename: url.lastPathComponent))
                     .foregroundStyle(kind == .content ? .primary : .secondary)
                     .frame(width: 28)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     // Middle truncation so the file type stays readable on a long name.
                     Text(url.lastPathComponent)
@@ -210,6 +211,7 @@ struct JobDetailView: View {
                 }
                 Spacer()
                 Image(systemName: "square.and.arrow.up").foregroundStyle(.secondary)
+                    .accessibilityLabel("Share")
             }
         }
         // The row reads as a file, not a link: a button in a List otherwise paints its whole label,

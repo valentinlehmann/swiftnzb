@@ -94,6 +94,7 @@ struct PaywallView: View {
         Section {
             VStack(spacing: 6) {
                 Image(systemName: reason == .limitReached ? "checkmark.circle" : "infinity")
+                    .accessibilityHidden(true)   // decorative; the title below says it
                     .font(.largeTitle)
                     .foregroundStyle(reason == .limitReached ? Color.green : Color.accentColor)
                 Text(reason == .limitReached
