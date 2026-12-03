@@ -39,16 +39,15 @@ point at your own provider.
   confirmation step before enqueueing.
 - **App Intents & Shortcuts** for automation.
 - **iCloud sync** (key-value store) of servers and settings, degrading gracefully to local-only.
-- **iPhone + iPad** with an adaptive tab bar / sidebar, and **English + German** localization.
+- **iPhone + iPad** with an adaptive list/detail layout, and **English + German** localization.
 
 ## Screens
 
-Three tabs, each a focused `NavigationStack`:
+One screen, with Settings behind its gear button:
 
-- **Queue** — active and waiting downloads with live speed/ETA/progress, pause/resume all, and
-  drag-to-reorder for queued jobs.
-- **History** — completed downloads.
-- **Settings** — Servers, Connections, Bandwidth, Post-Processing, Files & Storage, Background,
+- **Downloads** — one list: the running download with live speed/ETA/progress, then queued, failed,
+  finished and cancelled jobs. Pause/resume all, drag-to-reorder for queued jobs, search and sort.
+- **Settings** (a sheet) — Servers, Connections, Bandwidth, Post-Processing, Files & Storage, Background,
   and About.
 
 ## Architecture
