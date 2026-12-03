@@ -26,14 +26,14 @@ struct AddServerView: View {
             }
 
             Section("Server") {
-                TextField("Name", text: $viewModel.name)
-                TextField("Host", text: $viewModel.host)
+                field("Name", prompt: Text("My Provider")) { TextField("Name", text: $viewModel.name, prompt: $0) }
+                field("Host", prompt: Text(verbatim: "news.example.com")) { TextField("Host", text: $viewModel.host, prompt: $0) }
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
                     .textContentType(.URL)
                 Toggle("Use SSL", isOn: $viewModel.useSSL)
-                TextField("Port", text: $viewModel.portText)
+                field("Port", prompt: Text(verbatim: String(ServerAccount.defaultPort(useSSL: viewModel.useSSL)))) { TextField("Port", text: $viewModel.portText, prompt: $0) }
                     .keyboardType(.numberPad)
                 if !viewModel.portText.isEmpty, !viewModel.hasValidPort {
                     Text("Enter a port between 1 and 65535.")
@@ -42,16 +42,16 @@ struct AddServerView: View {
             }
 
             Section("Authentication") {
-                TextField("Username", text: $viewModel.username)
+                field("Username", prompt: Text("Optional")) { TextField("Username", text: $viewModel.username, prompt: $0) }
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .textContentType(.username)
-                SecureField("Password", text: $viewModel.password)
+                field("Password", prompt: Text("Optional")) { SecureField("Password", text: $viewModel.password, prompt: $0) }
                     .textContentType(.password)
             }
 
             Section("Performance") {
-                TextField("Max Connections", text: $viewModel.maxConnectionsText)
+                field("Max Connections", prompt: Text(verbatim: "20")) { TextField("Max Connections", text: $viewModel.maxConnectionsText, prompt: $0) }
                     .keyboardType(.numberPad)
             }
 
@@ -82,6 +82,9 @@ struct AddServerView: View {
                 }
             }
         }
+        // A number pad has no Return key, and on iPhone Duo's outer display it covers the fields
+        // below Port: a swipe down is the only way past it.
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(viewModel.isEditing ? "Edit Server" : "Add Server")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { viewModel.loadPassword() }
@@ -101,6 +104,17 @@ struct AddServerView: View {
                     Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
                 }
             }
+        }
+    }
+
+    /// A labelled row, as in Settings › Mail › Accounts: the label stays visible once the field is
+    /// filled in, so "563" or "8" still says what it is. The field keeps the label as its
+    /// accessibility name.
+    private func field(
+        _ label: LocalizedStringKey, prompt: Text, @ViewBuilder _ content: (Text) -> some View
+    ) -> some View {
+        LabeledContent(label) {
+            content(prompt).multilineTextAlignment(.trailing)
         }
     }
 }
