@@ -1,0 +1,48 @@
+# SwiftLint: rules that catch real bugs and SwiftUI / concurrency pitfalls, not house style.
+# Run with scripts/lint.sh (also from CI). Not a build phase: Xcode's script sandboxing breaks it and
+# it would slow every build.
+included:
+  - SwiftNZB
+  - SwiftNZBWidgets
+  - UITests
+  - Packages
+excluded:
+  - "**/.build"
+  - "**/.swiftpm"
+
+disabled_rules:
+  - line_length            # long explanatory comments are house style
+  - file_length            # size is handled by refactoring, not a cap
+  - type_body_length
+  - function_body_length
+  - cyclomatic_complexity  # yEnc / PAR2 decode loops are branchy by nature
+  - todo
+  - trailing_comma
+  - nesting                # nested Codable payload types are intentional
+
+opt_in_rules:
+  - unhandled_throwing_task             # `Task { try … }` silently drops the error
+  - private_swiftui_state               # @State must be private or a parent re-seeds it
+  - async_without_await
+  - identical_operands
+  - discarded_notification_center_observer
+  - unowned_variable_capture
+  - weak_delegate
+  - fatal_error_message
+  - empty_count
+  - first_where
+  - last_where
+  - contains_over_filter_count
+  - sorted_first_last
+  - toggle_bool
+  - shorthand_optional_binding
+  - accessibility_label_for_image
+  - accessibility_trait_for_button
+
+identifier_name:
+  min_length: 1          # i, x, gf in the PAR2 math
+  excluded: [id, x, y]
+  allowed_symbols: ["_"] # md5_16k is the PAR2 spec's name
+
+function_parameter_count:
+  warning: 7             # test fixtures build packets from many fields

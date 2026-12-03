@@ -329,6 +329,7 @@ final class SwiftNZBUITests: XCTestCase {
         // In Select mode a row is a selectable cell, no longer a button.
         let rows = app.cells
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "no rows to select")
+        // swiftlint:disable:next empty_count - XCUIElementQuery has no isEmpty
         for _ in 0..<5 where rows.count > 0 {   // a short screen shows only some rows at a time
             rows.allElementsBoundByIndex.filter(\.isHittable).forEach { tap($0) }
             tap(app.buttons["Delete"])

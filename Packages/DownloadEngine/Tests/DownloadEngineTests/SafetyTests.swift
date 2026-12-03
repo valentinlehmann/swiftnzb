@@ -55,12 +55,12 @@ struct SafetyTests {
 
     // MARK: - Scheduler requeue (transient retry budget)
 
-    @Test func schedulerRequeuesUpToBudgetThenStops() async {
+    @Test func schedulerRequeuesUpToBudgetThenStops() async throws {
         let file = FileSpec(id: "f", filename: "a.bin", groups: [],
                             segments: [SegmentSpec(id: "s1", messageID: "m1", byteCount: 10, number: 1)])
         let scheduler = SegmentScheduler(files: [file], resolved: [])
         let item = await scheduler.next()
-        let unwrapped = try! #require(item)
+        let unwrapped = try #require(item)
         // Three requeues succeed; the fourth is refused so a dead segment can't loop forever.
         #expect(await scheduler.requeue(unwrapped) == true)
         #expect(await scheduler.requeue(unwrapped) == true)
