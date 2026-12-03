@@ -59,9 +59,19 @@ struct HistoryListView: View {
 
     var body: some View {
         let jobs = jobs
-        // No selection while selecting: a tap only ticks the box, it does not also open the job.
-        List(selection: selecting ? .constant(nil) : $selection) {
-            ForEach(jobs) { row($0) }
+        Group {
+            if selecting {
+                // The system's edit-mode selection (circles, two-finger drag to select several), bound
+                // to the ticked set rather than the open job, so a tap never also opens it.
+                List(selection: $checked) {
+                    ForEach(jobs) { HistoryRow(job: $0) }
+                }
+                .environment(\.editMode, .constant(.active))
+            } else {
+                List(selection: $selection) {
+                    ForEach(jobs) { row($0) }
+                }
+            }
         }
         .overlay {
             if jobs.isEmpty {
@@ -128,25 +138,13 @@ struct HistoryListView: View {
         }
     }
 
-    @ViewBuilder
     private func row(_ job: DownloadJob) -> some View {
-        if selecting {
-            Button { toggle(job.id) } label: {
-                HStack(spacing: 12) {
-                    CheckboxView(isChecked: checked.contains(job.id))
-                    HistoryRow(job: job)
+        NavigationLink(value: job.id) { HistoryRow(job: job) }
+            .swipeActions(allowsFullSwipe: false) {
+                Button(role: .destructive) { manager.removeFromHistory(job.id) } label: {
+                    Label("Delete", systemImage: "trash")
                 }
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(checked.contains(job.id) ? [.isButton, .isSelected] : .isButton)
-        } else {
-            NavigationLink(value: job.id) { HistoryRow(job: job) }
-                .swipeActions(allowsFullSwipe: false) {
-                    Button(role: .destructive) { manager.removeFromHistory(job.id) } label: {
-                        Label("Delete", systemImage: "trash")
-                    }
-                }
-        }
     }
 
     /// A sort row: tapping the already-selected option flips the direction (like Files).
@@ -174,9 +172,6 @@ struct HistoryListView: View {
         }
     }
 
-    private func toggle(_ id: UUID) {
-        if checked.contains(id) { checked.remove(id) } else { checked.insert(id) }
-    }
 
     private func sorted(_ list: [DownloadJob]) -> [DownloadJob] {
         let ascendingOrder: [DownloadJob]
@@ -200,10 +195,8 @@ struct HistoryRow: View {
 
     var body: some View {
         let icon = rowIcon
-        HStack {
-            Image(systemName: icon.name)
-                .foregroundStyle(icon.tint)
-                .frame(width: 28)   // keep the title column aligned across glyph widths
+        // A Label, so the system lines up the icon column and the separator under the title.
+        Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text(job.name).lineLimit(1)
                 HStack(spacing: 4) {
@@ -213,8 +206,10 @@ struct HistoryRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
-            Spacer()
+        } icon: {
+            Image(systemName: icon.name).foregroundStyle(icon.tint)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 

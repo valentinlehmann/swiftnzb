@@ -80,7 +80,9 @@ struct PaywallView: View {
         .toolbar {
             if isModal {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(entitlements.isPro ? "Done" : "Not Now") { dismiss() }
+                    // The system Close button, as on Settings: text-only items pin a bar on iPhone
+                    // Duo's outer display, and there is nothing to confirm here either way.
+                    Button(role: .close) { dismiss() }
                 }
             }
         }

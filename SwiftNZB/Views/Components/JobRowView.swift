@@ -15,10 +15,11 @@ struct JobRowView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(job.name)
-                    .font(.headline)
                     .lineLimit(1)
                 Spacer()
-                StatusChip(status: job.status)
+                // Only Paused: a queued or downloading row already sits under that section's
+                // header, and post-processing shows its step on the right below.
+                if job.status == .paused { StatusChip(status: job.status) }
             }
 
             ProgressView(value: job.progress)
@@ -36,6 +37,9 @@ struct JobRowView: View {
             .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
+        // One element for VoiceOver (name, status, progress) instead of four separate fragments.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(job.name), \(Text(job.status.title)), \(Format.percent(job.progress))"))
     }
 
     @ViewBuilder
