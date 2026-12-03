@@ -31,6 +31,7 @@ public actor NZBDownloadEngine {
     private var workingDir: URL?
     private var assembler: FileAssembler?
     private var checkpointStore: CheckpointStore?
+    private var lastCheckpointSchedule: ContinuousClock.Instant?
     private var filesByID: [String: FileSpec] = [:]
 
     private var downloadedBytes = 0
@@ -337,8 +338,15 @@ public actor NZBDownloadEngine {
                         activeConnections: activeConnections))
     }
 
+    // ponytail: time-based throttle; a dirty flag + timer if a second of re-download ever matters.
+    /// At most once a second. Each call snapshots the completed set, and while that snapshot is alive
+    /// the next insert copies the whole set, which per segment made a 20k-segment job quadratic. A
+    /// pause, finish or wind-down flushes the full state, so a crash loses at most about a second.
     private func scheduleCheckpoint() {
         guard let checkpointStore else { return }
+        let now = ContinuousClock().now
+        if let last = lastCheckpointSchedule, now - last < .seconds(1) { return }
+        lastCheckpointSchedule = now
         let cp = Checkpoint(jobID: jobID, completedSegmentIDs: completed, missingSegmentIDs: missing)
         Task { await checkpointStore.scheduleSave(cp) }
     }
@@ -348,6 +356,7 @@ public actor NZBDownloadEngine {
         filesByID = [:]
         downloadedBytes = 0; bytesAtLastTick = 0; smoothedBytesPerSecond = 0; activeConnections = 0
         completed = []; missing = []; transientlyFailed = []; authFailureReason = nil
+        lastCheckpointSchedule = nil
         perFileTotal = [:]; perFileResolved = [:]; perFileMissing = [:]; finalizedFiles = []
     }
 
