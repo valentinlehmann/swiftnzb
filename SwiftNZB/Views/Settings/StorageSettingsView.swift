@@ -7,6 +7,7 @@ import SwiftUI
 
 struct StorageSettingsView: View {
     @Bindable private var settingsStore = SettingsStore.shared
+    @Environment(\.openURL) private var openURL
 
     private var available: Int64? { FileLocationService.shared.availableCapacityBytes() }
 
@@ -30,10 +31,15 @@ struct StorageSettingsView: View {
                         Text(mode.title).tag(mode)
                     }
                 }
+                Button {
+                    if let url = FileLocationService.shared.filesAppURL(for: FileLocationService.shared.completeFolder) { openURL(url) }
+                } label: {
+                    Label("Open in Files", systemImage: "folder")
+                }
             } header: {
-                Text("Completed Downloads")
+                Text("Downloads")
             } footer: {
-                Text("\"Subfolder per download\" keeps each download's files together. \"Single folder\" puts everything in one place. Either way, the files show up in the Files app under \"SwiftNZB\".")
+                Text("Your downloads are in the Files app under SwiftNZB.")
             }
 
             Section {
