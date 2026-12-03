@@ -26,7 +26,14 @@ struct JobDetailView: View {
                     Section { stageBanner(step) }
                 }
                 if let error = job.errorMessage {
-                    Section { Label(error, systemImage: "exclamationmark.triangle").font(.callout) }
+                    // The system's multicolor warning symbol, not the accent tint, which made it a
+                    // blue triangle beside a green "Completed".
+                    Section {
+                        Label { Text(error) } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                        }
+                        .font(.callout)
+                    }
                 }
                 fileSections(job)
             }
@@ -104,6 +111,7 @@ struct JobDetailView: View {
                                             bytesPerSecond: manager.aggregateBytesPerSecond) {
                         StatRow("ETA", eta)
                     }
+                    StatRow("Connections", String(manager.activeConnections))
                 }
             }
         }
