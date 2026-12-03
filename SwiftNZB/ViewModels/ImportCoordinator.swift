@@ -23,6 +23,9 @@ final class ImportCoordinator {
     private init() {}
 
     func handle(url: URL) {
+        // Whatever comes next (confirm, paywall, error) shows over Downloads; an open Settings
+        // sheet would leave it nowhere to present.
+        AppRouter.shared.isShowingSettings = false
         // Asked once, here. This is where all four ingress paths meet, and it is before
         // NZBImporter copies the .nzb into the app's nzb folder — refusing any later would leave
         // an orphan file in Documents that nothing ever cleans up.
@@ -52,7 +55,6 @@ final class ImportCoordinator {
         // Remember the pick as the new default so it's preselected next time.
         if let serverID { SettingsStore.shared.settings.defaultServerID = serverID }
         DownloadManager.shared.enqueue(newJob)
-        AppRouter.shared.section = .queue
         clear()
     }
 

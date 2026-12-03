@@ -2,7 +2,7 @@
 """Drive a simulator to each screenshot state, capture it, and frame it.
 
 No UI automation. The app's own persisted state is seeded before launch, and a DEBUG-only
-`-startSection` launch argument opens the right tab, so every shot is deterministic. The queue
+`-startSection` launch argument opens the right screen (`settings` opens its sheet), so every shot is deterministic. The queue
 shot is a genuinely running download: a seeded `.queued` job makes DownloadManager.start() pick it
 up and hit the real server, and the capture waits for actual bytes rather than a fixed delay.
 
@@ -248,7 +248,7 @@ def main():
     cont = container(a.sim)          # only answerable while booted
     print(f"  container {cont[-12:]}")
 
-    section = {"queue": "queue", "history": "history", "settings": "settings"}
+    section = {"queue": "downloads", "history": "downloads", "settings": "settings"}
     for i, state in enumerate(a.states.split(","), start=1):
         print(f"[{state}]")
         # Shut down before editing preferences, or cfprefsd writes its cached copy back over them.

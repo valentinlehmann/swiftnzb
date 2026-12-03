@@ -29,9 +29,6 @@ final class DownloadManager {
     private(set) var activeConnections: Int = 0
     private(set) var isWaitingForNetwork = false
     private(set) var isQueuePaused = false
-    /// The job that just finished. A completed job leaves the queue immediately, so without this
-    /// the download simply vanishes from that screen; the queue uses it to say where it went.
-    private(set) var recentlyCompletedJobID: UUID?
 
     private let engine = NZBDownloadEngine()
     private var streamTask: Task<Void, Never>?
@@ -196,11 +193,6 @@ final class DownloadManager {
         save()
     }
 
-    func clearHistory() {
-        forget { _ in true }
-        save()
-    }
-
     /// Apply the retention preference now rather than at the next launch, so shortening it does
     /// something visible.
     func applyHistoryRetention() {
@@ -217,6 +209,8 @@ final class DownloadManager {
         guard !doomed.isEmpty else { return }
         for id in doomed { FileLocationService.shared.removeWorkingDirectory(forJobID: id) }
         jobs.removeAll { doomed.contains($0.id) }
+        // A split view showing a forgotten job goes back to its placeholder (and a compact one pops).
+        if let id = AppRouter.shared.selection, doomed.contains(id) { AppRouter.shared.selection = nil }
     }
 
     /// Reorder the waiting (queued/paused, non-active) jobs. The active job and history keep their
@@ -416,9 +410,6 @@ final class DownloadManager {
         startNextIfNeeded()
     }
 
-    /// Dismiss the "moved to History" hint (tapped, or timed out).
-    func acknowledgeCompletion() { recentlyCompletedJobID = nil }
-
     // MARK: - Post-processing (verify → repair → extract → cleanup)
 
     private func setStep(_ jobID: UUID, _ step: PostProcessingStep?) {
@@ -544,7 +535,6 @@ final class DownloadManager {
         // job retried from History is the same download, not a new one). Idempotent per job id.
         Entitlements.shared.recordCompletedDownload(jobID)
         activeJobID = nil
-        recentlyCompletedJobID = jobID
         haptic(.success)
         notify(jobID) { NotificationService.shared.notifyFinished(name: $0.name, note: $0.errorMessage) }
         pruneHistory()
