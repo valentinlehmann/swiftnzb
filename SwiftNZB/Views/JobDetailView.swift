@@ -229,10 +229,7 @@ struct JobDetailView: View {
     /// downloads live (`UIFileSharingEnabled`). Nothing happens if the system declines it, so the
     /// per-file ShareLink rows below stay the reliable way out.
     private func showInFiles(_ folder: URL) {
-        guard var components = URLComponents(url: folder, resolvingAgainstBaseURL: false) else { return }
-        components.scheme = "shareddocuments"
-        guard let url = components.url else { return }
-        openURL(url)
+        if let url = FileLocationService.shared.filesAppURL(for: folder) { openURL(url) }
     }
 
     private func contents(of folder: URL) -> [URL] {

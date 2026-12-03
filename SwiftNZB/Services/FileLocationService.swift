@@ -39,6 +39,15 @@ struct FileLocationService {
         }
     }
 
+    /// The Files app's link to a folder in the app container. `shareddocuments:` is the scheme Files
+    /// answers to for a path inside a sharing-enabled container, which is where downloads live
+    /// (`UIFileSharingEnabled`).
+    func filesAppURL(for folder: URL) -> URL? {
+        guard var components = URLComponents(url: folder, resolvingAgainstBaseURL: false) else { return nil }
+        components.scheme = "shareddocuments"
+        return components.url
+    }
+
     func ensureBaseFolders() {
         for url in [incompleteFolder, completeFolder, nzbFolder] {
             try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
