@@ -84,14 +84,14 @@ struct ImportConfirmView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
+                    Button("Add", systemImage: "checkmark", role: .confirm) {
                         ImportCoordinator.shared.confirm(name: name, serverID: serverID, selectedFileIDs: selected)
                         dismiss()
                     }
                     .disabled(selected.isEmpty)
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button("Cancel", systemImage: "xmark", role: .cancel) {
                         ImportCoordinator.shared.clear()
                         dismiss()
                     }
