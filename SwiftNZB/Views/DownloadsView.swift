@@ -181,14 +181,6 @@ struct DownloadsView: View {
         let active = activeJobs
         let waiting = waitingJobs
         return List(selection: $selection) {
-            if let active = manager.activeJob, !matching([active]).isEmpty {
-                Section {
-                    summaryHeader(active)
-                        .listRowBackground(Color.clear)
-                }
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                Section { summaryRows(active) }
-            }
             if !active.isEmpty {
                 Section("Downloading") { ForEach(active) { jobRow($0) } }
             }
@@ -284,63 +276,6 @@ struct DownloadsView: View {
     private var canReorder: Bool { waitingJobs.count > 1 && query.isEmpty }
 
     @ViewBuilder
-    private func summaryHeader(_ job: DownloadJob) -> some View {
-        HStack(spacing: 14) {
-            progressRing(job)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(job.name).font(.headline).lineLimit(1)
-                Text(manager.isWaitingForNetwork ? "Waiting for network…" : job.status.title)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
-            }
-            Spacer()
-        }
-        .padding(.vertical, 4)
-    }
-
-    /// The active download's numbers, as rows rather than a tile grid (the same move the detail
-    /// page made). A stat only gets a row where it means something: a paused or post-processing
-    /// job has no speed, no ETA and no open connections, and four dashes said nothing.
-    @ViewBuilder
-    private func summaryRows(_ job: DownloadJob) -> some View {
-        let remaining = max(0, job.totalBytes - job.downloadedBytes)
-        let downloading = job.status == .downloading
-        if downloading {
-            StatRow("Speed", Format.speed(manager.aggregateBytesPerSecond))
-        }
-        StatRow("Remaining", Format.bytes(remaining))
-        if downloading {
-            if let eta = Format.eta(remainingBytes: remaining,
-                                    bytesPerSecond: manager.aggregateBytesPerSecond) {
-                StatRow("ETA", eta)
-            }
-            StatRow("Connections", "\(manager.activeConnections)")
-        }
-    }
-
-    private func progressRing(_ job: DownloadJob) -> some View {
-        ZStack {
-            Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 6)
-            Circle()
-                .trim(from: 0, to: job.progress)
-                .stroke(job.status.tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.easeInOut(duration: 0.3), value: job.progress)
-            Text(verbatim: Format.percent(job.progress))
-                .font(.caption.monospacedDigit().weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .contentTransition(.numericText())
-                .animation(.default, value: job.progress)
-        }
-        .frame(width: 58, height: 58)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Progress")
-        .accessibilityValue(Format.percent(job.progress))
-    }
-
-    @ViewBuilder
     private func jobRow(_ job: DownloadJob) -> some View {
         NavigationLink(value: job.id) {
             JobRowView(
@@ -378,9 +313,10 @@ struct DownloadsView: View {
             // rows have one (iPhone, Duo) and leaves it off in the iPad sidebar, with the native
             // highlight either way.
             NavigationLink(value: status) {
-                Text("Show All (\(Text(verbatim: "\(jobs.count)")))")
-                    .padding(.leading, 36)   // under the job titles, past the row icons
+                // A Label like the rows above, so its title lines up with theirs.
+                Label("Show All", systemImage: "list.bullet")
             }
+            .badge(jobs.count)
             // Two such rows can be on screen; VoiceOver says which section each one opens.
             .accessibilityLabel(status == .cancelled ? "Show All Cancelled" : "Show All Finished")
             .accessibilityValue(Text(verbatim: "\(jobs.count)"))
