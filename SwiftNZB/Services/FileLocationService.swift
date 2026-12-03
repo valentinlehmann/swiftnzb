@@ -30,6 +30,17 @@ struct FileLocationService {
         incompleteFolder.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
+    /// Where a finished job's files are: the folder recorded when it completed (empty = the shared
+    /// folder of the flat layout), else what `mode` would use today.
+    func outputFolder(for job: DownloadJob, mode: FolderMode) -> URL {
+        guard let relative = job.completedFolderRelativePath else { return completedDirectory(for: job, mode: mode) }
+        // Flat-layout jobs finished before the shared folder was recorded as "" carry its own name,
+        // which would point at complete/complete.
+        let legacyShared = relative == completeFolder.lastPathComponent
+            && !FileManager.default.fileExists(atPath: completeFolder.appendingPathComponent(relative).path)
+        return relative.isEmpty || legacyShared ? completeFolder : completeFolder.appendingPathComponent(relative, isDirectory: true)
+    }
+
     /// Destination folder for a completed job, honoring the folder-mode preference.
     func completedDirectory(for job: DownloadJob, mode: FolderMode) -> URL {
         switch mode {
