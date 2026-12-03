@@ -90,7 +90,7 @@ struct AddServerView: View {
                 if viewModel.testState == .testing {
                     ProgressView()
                 } else {
-                    Button("Save") {
+                    Button("Save", systemImage: "checkmark", role: .confirm) {
                         Task { if await viewModel.commit() { dismiss() } }
                     }
                     .disabled(!viewModel.canSave)
@@ -98,7 +98,7 @@ struct AddServerView: View {
             }
             if isModal {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
                 }
             }
         }
