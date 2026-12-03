@@ -46,6 +46,9 @@ targets:
       #   grep StoreKitConfigurationFileReference \
       #     SwiftNZB.xcodeproj/xcshareddata/xcschemes/SwiftNZB.xcscheme
       storeKitConfiguration: SwiftNZB.storekit
+      # End-to-end UI tests against scripts/fake_nntp.py. Run them with scripts/ui_tests.py, which
+      # starts the server and resets the simulator; from Xcode they need that server running.
+      testTargets: [SwiftNZBUITests]
     dependencies:
       - target: SwiftNZBWidgets
       - package: DownloadEngine
@@ -118,3 +121,17 @@ targets:
         Release:
           "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "iPhone Distribution"
           "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": "match AppStore de.valentinlehmann.swiftnzb.widgets"
+
+  SwiftNZBUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget:
+      iOS: 26.0
+    sources: [UITests]
+    dependencies:
+      - target: SwiftNZB
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: de.valentinlehmann.swiftnzb.uitests
+        TEST_TARGET_NAME: SwiftNZB
