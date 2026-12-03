@@ -1,22 +1,28 @@
 //
-//  QueueView.swift
+//  DownloadsView.swift
 //  SwiftNZB
+//
+//  One list for every job, like Files: the running download, the queue, and below them what
+//  failed and what finished. A finished job just moves down a section.
 //
 
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct QueueView: View {
+struct DownloadsView: View {
     @Binding var selection: UUID?
     /// Owned here and handed to the List: a toolbar button writing the inherited `\.editMode`
     /// never reached the List, so no reorder handles appeared.
     @State private var editMode: EditMode = .inactive
     @State private var manager = DownloadManager.shared
-    @State private var router = AppRouter.shared
     @State private var isImporting = false
     @State private var cancelCandidate: DownloadJob?
     @State private var entitlements = Entitlements.shared
     @State private var showingPaywall = false
+    @State private var showingAddServer = false
+    @State private var servers = ServerStore.shared
+    @State private var router = AppRouter.shared
+    @State private var query = ""
 
     private var nzbTypes: [UTType] {
         [UTType("de.valentinlehmann.swiftnzb.nzb"), UTType(filenameExtension: "nzb"), .xml]
@@ -24,9 +30,14 @@ struct QueueView: View {
     }
 
     private var activeJobs: [DownloadJob] {
-        manager.queueJobs.filter { $0.status.isActive || $0.id == manager.activeJobID }
+        matching(manager.queueJobs.filter { $0.status.isActive || $0.id == manager.activeJobID })
     }
-    private var waitingJobs: [DownloadJob] { manager.waitingQueueJobs }
+    private var waitingJobs: [DownloadJob] { matching(manager.waitingQueueJobs) }
+    /// Finished, failed and cancelled jobs, searched, newest first.
+    private var historyJobs: [DownloadJob] { matching(manager.historyJobs) }
+    private var showsList: Bool {
+        servers.hasServers && !(manager.queueJobs.isEmpty && manager.historyJobs.isEmpty)
+    }
 
     var body: some View {
         // NOTE: a real container (ZStack) — not a Group — so the presentation
@@ -35,28 +46,31 @@ struct QueueView: View {
         // down when the empty↔list content swaps mid-presentation, leaving
         // `isImporting` stuck `true` and the dialog permanently unopenable.
         ZStack {
-            if manager.queueJobs.isEmpty {
-                emptyState
-            } else {
-                list
-            }
+            // No server is first run again even with old jobs listed: nothing here works without one.
+            if showsList { list } else { emptyState }
         }
-        .overlay(alignment: .bottom) { bottomBanner }
-        .animation(.default, value: manager.recentlyCompletedJobID)
+        .overlay(alignment: .bottom) { freeTierBanner }
         .animation(.default, value: entitlements.freeDownloadsRemaining)
         .sheet(isPresented: $showingPaywall) {
             NavigationStack { PaywallView(isModal: true) }
                 .presentationSizing(.form)
         }
-        .navigationTitle("Queue")
+        .sheet(isPresented: $showingAddServer) {
+            NavigationStack { AddServerView(isModal: true) }
+                .presentationSizing(.form)
+        }
+        .navigationTitle("Downloads")
         .toolbar { toolbar }
+        // The Show All rows: every finished or every cancelled job, as its own page.
+        .navigationDestination(for: JobStatus.self) { HistoryListView(status: $0, selection: $selection) }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: nzbTypes, allowsMultipleSelection: false) { result in
             if case let .success(urls) = result, let url = urls.first {
                 ImportCoordinator.shared.handle(url: url)
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard let url = urls.first(where: { $0.pathExtension.lowercased() == "nzb" }) ?? urls.first else { return false }
+            guard servers.hasServers,
+                  let url = urls.first(where: { $0.pathExtension.lowercased() == "nzb" }) ?? urls.first else { return false }
             ImportCoordinator.shared.handle(url: url)
             return true
         }
@@ -83,14 +97,33 @@ struct QueueView: View {
         isImporting = true
     }
 
+    @ViewBuilder
     private var emptyState: some View {
+        if !servers.hasServers {
+            // First run happens inside the app rather than on a screen of its own:
+            // Settings is already there to look at, and nothing but the server
+            // stands between the user and their first download.
+            ContentUnavailableView {
+                Label("Welcome to SwiftNZB", systemImage: "arrow.down.circle")
+            } description: {
+                Text("Add your Usenet server, then import an NZB to start downloading.")
+            } actions: {
+                Button("Add Server") { showingAddServer = true }
+                    .buttonStyle(.glassProminent)
+            }
+        } else {
+            importEmptyState
+        }
+    }
+
+    private var importEmptyState: some View {
         ContentUnavailableView {
             Label("No Downloads", systemImage: "tray.and.arrow.down")
         } description: {
             if isOutOfFreeDownloads {
                 Text("You have used your 10 free downloads. SwiftNZB Pro removes the limit. Everything you already downloaded stays where it is.")
             } else {
-                Text("Import an NZB file to start downloading. Finished ones appear under Downloads.")
+                Text("Import an NZB file to start downloading.")
             }
         } actions: {
             if isOutOfFreeDownloads {
@@ -107,17 +140,6 @@ struct QueueView: View {
 
     private var isOutOfFreeDownloads: Bool {
         !entitlements.isPro && entitlements.freeDownloadsRemaining == 0
-    }
-
-    /// One bottom overlay for both banners, in priority order — a finished download is the more
-    /// urgent thing to say, and two floating cards must never stack on top of each other.
-    @ViewBuilder
-    private var bottomBanner: some View {
-        if manager.recentlyCompletedJobID != nil {
-            completionBanner
-        } else {
-            freeTierBanner
-        }
     }
 
     /// Only appears at the very end of the free tier, and only while there is a queue to look at.
@@ -151,44 +173,15 @@ struct QueueView: View {
         }
     }
 
-    /// A finished job leaves the queue the moment it completes. Say so, and offer the one tap that
-    /// gets there, rather than letting the row silently disappear.
-    @ViewBuilder
-    private var completionBanner: some View {
-        if let id = manager.recentlyCompletedJobID,
-           let job = manager.jobs.first(where: { $0.id == id }) {
-            Button {
-                manager.acknowledgeCompletion()
-                router.show(job.id, in: .history)
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(job.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                        Text("Finished, now in Downloads").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .glassEffect(.regular, in: .rect(cornerRadius: 18))
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 12)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .task(id: id) {
-                try? await Task.sleep(for: .seconds(10))
-                manager.acknowledgeCompletion()
-            }
-        }
-    }
-
     private var list: some View {
-        List(selection: $selection) {
-            if let active = manager.activeJob {
+        let history = historyJobs
+        let failed = history.filter { $0.status == .failed }
+        let finished = history.filter { $0.status == .completed }
+        let cancelled = history.filter { $0.status == .cancelled }
+        let active = activeJobs
+        let waiting = waitingJobs
+        return List(selection: $selection) {
+            if let active = manager.activeJob, !matching([active]).isEmpty {
                 Section {
                     summaryHeader(active)
                         .listRowBackground(Color.clear)
@@ -196,16 +189,33 @@ struct QueueView: View {
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 Section { summaryRows(active) }
             }
-            if !activeJobs.isEmpty {
-                Section("Active") { ForEach(activeJobs) { jobRow($0) } }
+            if !active.isEmpty {
+                Section("Downloading") { ForEach(active) { jobRow($0) } }
             }
-            if !waitingJobs.isEmpty {
+            if !waiting.isEmpty {
                 Section("Queued") {
-                    ForEach(waitingJobs) { jobRow($0) }
-                        .onMove { manager.moveQueued(fromOffsets: $0, toOffset: $1) }
+                    // Offsets into a filtered list are not offsets into the queue.
+                    ForEach(waiting) { jobRow($0) }
+                        .onMove(perform: query.isEmpty ? { manager.moveQueued(fromOffsets: $0, toOffset: $1) } : nil)
                 }
             }
+            if !failed.isEmpty {
+                Section("Failed") { ForEach(failed) { historyRow($0) } }
+            }
+            if !finished.isEmpty {
+                Section("Finished") { previewRows(finished, .completed) }
+            }
+            // Last: the user stopped these on purpose, so they are the least likely to need a look.
+            if !cancelled.isEmpty {
+                Section("Cancelled") { previewRows(cancelled, .cancelled) }
+            }
         }
+        .overlay {
+            if active.isEmpty && waiting.isEmpty && history.isEmpty {
+                ContentUnavailableView.search(text: query)
+            }
+        }
+        .searchable(text: $query, prompt: "Search downloads")
         .overlay(alignment: .bottom) {
             if manager.isWaitingForNetwork {
                 Label("Waiting for network…", systemImage: "wifi.exclamationmark")
@@ -222,36 +232,56 @@ struct QueueView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        // In every state, empty and reordering included: it is the way to Settings, and through it
+        // to SwiftNZB Pro, which App Review has to be able to find at all times.
         ToolbarItem(placement: .topBarLeading) {
-            if !manager.queueJobs.isEmpty {
-                Button {
-                    if manager.isQueuePaused { manager.resumeAll() } else { manager.pauseAll() }
-                } label: {
-                    Label(
-                        manager.isQueuePaused ? "Resume All" : "Pause All",
-                        systemImage: manager.isQueuePaused ? "play.fill" : "pause.fill"
-                    )
+            Button { router.isShowingSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                // Under another sheet ⌘, does not reach this button (iPadOS hands it to the system
+                // Settings app), so it cannot ask for a sheet with nowhere to present.
+                .keyboardShortcut(",", modifiers: .command)
+        }
+        if editMode.isEditing {
+            // Stays when cancelling leaves one queued job, or reorder mode could not be left.
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { withAnimation { editMode = .inactive } } label: { Label("Done", systemImage: "checkmark") }
+            }
+        } else {
+            // One item each, always there, with the condition inside: an item that comes and goes,
+            // or a group of them, is rebuilt on every progress tick of a running download, and a tap
+            // landing mid-rebuild is lost.
+            ToolbarItem(placement: .topBarTrailing) {
+                if showsList && !manager.queueJobs.isEmpty {
+                    Button {
+                        if manager.isQueuePaused { manager.resumeAll() } else { manager.pauseAll() }
+                    } label: {
+                        Label(
+                            manager.isQueuePaused ? "Resume All" : "Pause All",
+                            systemImage: manager.isQueuePaused ? "play.fill" : "pause.fill"
+                        )
+                    }
                 }
             }
-        }
-        // Stays while editing, or cancelling down to one queued job would strand edit mode.
-        if waitingJobs.count > 1 || editMode.isEditing {
-            // A symbol, not the system EditButton: text-only items stay in a horizontal bar, which
-            // on iPhone Duo would cost a row of the outer display's height for one button.
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
-                } label: {
-                    Label(editMode.isEditing ? "Done" : "Reorder",
-                          systemImage: editMode.isEditing ? "checkmark" : "arrow.up.arrow.down")
+            ToolbarItem(placement: .topBarTrailing) {
+                if showsList && canReorder {
+                    Button { withAnimation { editMode = .active } } label: {
+                        Label("Reorder", systemImage: "arrow.up.arrow.down")
+                    }
                 }
             }
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Button { presentImporter() } label: { Label("Add NZB", systemImage: "plus") }
-                .keyboardShortcut("n", modifiers: .command)
+            ToolbarItem(placement: .topBarTrailing) {
+                if servers.hasServers {
+                    Button { presentImporter() } label: { Label("Add NZB", systemImage: "plus") }
+                        .keyboardShortcut("n", modifiers: .command)
+                } else {
+                    // Text, not icon-only: the review notes send App Review to "the SwiftNZB Pro button
+                    // at the top right of the welcome screen", by this label.
+                    Button("SwiftNZB Pro") { showingPaywall = true }
+                }
+            }
         }
     }
+
+    private var canReorder: Bool { waitingJobs.count > 1 && query.isEmpty }
 
     @ViewBuilder
     private func summaryHeader(_ job: DownloadJob) -> some View {
@@ -330,5 +360,54 @@ struct QueueView: View {
                     .tint(.orange)
             }
         }
+    }
+
+    // MARK: - Finished and failed
+
+    /// Finished and Cancelled show their five newest jobs and, past that, a "Show All" row that
+    /// pushes the whole section as its own sortable page, as the App Store and Music push "See All".
+    /// Downloads stays short with a long history, and a download that just finished is always on
+    /// screen. Search shows every match: a match must never sit behind the cap. Failed is never
+    /// capped, because every failed job still wants something from the user.
+    @ViewBuilder
+    private func previewRows(_ jobs: [DownloadJob], _ status: JobStatus) -> some View {
+        let cap = 5
+        ForEach(query.isEmpty ? Array(jobs.prefix(cap)) : jobs) { historyRow($0) }   // newest first
+        if jobs.count > cap && query.isEmpty && !editMode.isEditing {
+            // A navigation link, not a button with a drawn chevron: the system draws the arrow where
+            // rows have one (iPhone, Duo) and leaves it off in the iPad sidebar, with the native
+            // highlight either way.
+            NavigationLink(value: status) {
+                Text("Show All (\(Text(verbatim: "\(jobs.count)")))")
+                    .padding(.leading, 36)   // under the job titles, past the row icons
+            }
+            // Two such rows can be on screen; VoiceOver says which section each one opens.
+            .accessibilityLabel(status == .cancelled ? "Show All Cancelled" : "Show All Finished")
+            .accessibilityValue(Text(verbatim: "\(jobs.count)"))
+        }
+    }
+
+    private func historyRow(_ job: DownloadJob) -> some View {
+        NavigationLink(value: job.id) { HistoryRow(job: job) }
+            .swipeActions(edge: .leading) {
+                // A failed job keeps its partial files, so it can pick up where it stopped.
+                if job.status == .failed {
+                    Button { manager.resume(job.id) } label: { Label("Retry", systemImage: "arrow.clockwise") }
+                        .tint(.green)
+                }
+            }
+            .swipeActions(allowsFullSwipe: false) {
+                Button(role: .destructive) { manager.removeFromHistory(job.id) } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+    }
+
+    /// Name search. The name is what the user typed at import and what the output folder is
+    /// called, so it's the only field worth matching.
+    private func matching(_ list: [DownloadJob]) -> [DownloadJob] {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return list }
+        return list.filter { $0.name.localizedStandardContains(trimmed) }
     }
 }

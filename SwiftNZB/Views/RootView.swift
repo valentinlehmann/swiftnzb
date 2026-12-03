@@ -2,23 +2,51 @@
 //  RootView.swift
 //  SwiftNZB
 //
+//  One screen, Downloads, with Settings as a sheet behind its gear button: settings are visited
+//  rarely and are not a peer of the list, so a tab bar for them only cost the list its bottom rows.
+//
+//  Downloads is a list/detail screen, so it is a NavigationSplitView: list and job side by side on a
+//  regular-width display (iPhone Duo's inner display, iPad), collapsed to one stack on a compact
+//  one. The system keeps both columns clear of the fold.
+//
 
 import SwiftUI
 
 struct RootView: View {
-    @State private var servers = ServerStore.shared
     @State private var importer = ImportCoordinator.shared
+    @State private var router = AppRouter.shared
+    /// Both columns from the start: on an iPad held upright the system would otherwise begin with
+    /// the detail alone, hiding the gear (and through it SwiftNZB Pro) and the welcome actions.
+    @State private var columns = NavigationSplitViewVisibility.all
 
     var body: some View {
-        // A ZStack, not a Group: modifiers on a Group attach to each child, so the sheets below
-        // would be torn down whenever `hasServers` swaps the content and their isPresenting flag
-        // would stick true. A stable container keeps one host for both presentations.
-        ZStack {
-            if servers.hasServers {
-                RootTabView()
-            } else {
-                OnboardingView()
+        NavigationSplitView(columnVisibility: $columns) {
+            // A stack of its own, so the Show All page replaces the list in this column (as a Mail
+            // mailbox does) and the job it opens appears beside it, rather than the page taking the
+            // detail column and losing its place to the first job it opens.
+            NavigationStack {
+                DownloadsView(selection: $router.selection)
             }
+                // Wide enough on iPad for the title beside Settings, More, Add and the sidebar
+                // button, which the default column cut to "Downlo…".
+                .navigationSplitViewColumnWidth(min: 320, ideal: 400, max: 480)
+        } detail: {
+            // A stack per selection, not one stack around the `if`: with the latter, folding
+            // iPhone Duo with a job open collapses to that job with no back button.
+            if let id = router.selection {
+                NavigationStack { JobDetailView(jobID: id) }.id(id)
+            } else {
+                // Also beside an empty list, as Mail shows "No Message Selected" beside "No Mail":
+                // left out, the detail column is a blank white page.
+                ContentUnavailableView("No Download Selected", systemImage: "arrow.down.circle")
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .sheet(isPresented: $router.isShowingSettings) {
+            // Form-sized on iPad, as the Add Server and purchase sheets are: a settings list
+            // stretched to page width is mostly empty row.
+            SettingsView()
+                .presentationSizing(.form)
         }
         .sheet(isPresented: $importer.isPresentingConfirm) {
             if let job = importer.pendingJob {
@@ -35,44 +63,6 @@ struct RootView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(importer.errorMessage ?? "")
-        }
-    }
-}
-
-/// Shown until the user adds their first Usenet server.
-private struct OnboardingView: View {
-    @State private var showingAddServer = false
-    @State private var showingPaywall = false
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView {
-                Label("Welcome to SwiftNZB", systemImage: "arrow.down.circle")
-            } description: {
-                Text("Add your Usenet server, then import an NZB to start downloading.")
-            } actions: {
-                Button("Add Server") { showingAddServer = true }
-                    .buttonStyle(.glassProminent)
-            }
-            .navigationTitle("SwiftNZB")
-            .toolbar {
-                // This screen has no tab bar, so without this there is no route to the purchase
-                // screen at all until a server exists — which is how App Review ends up unable to
-                // find the in-app purchases.
-                ToolbarItem(placement: .topBarTrailing) {
-                    // Text, not icon-only: a bare glyph is too easy for a reviewer to miss, and
-                    // the review notes name this button by its label.
-                    Button("SwiftNZB Pro") { showingPaywall = true }
-                }
-            }
-        }
-        .sheet(isPresented: $showingAddServer) {
-            NavigationStack { AddServerView(isModal: true) }
-                .presentationSizing(.form)
-        }
-        .sheet(isPresented: $showingPaywall) {
-            NavigationStack { PaywallView(isModal: true) }
-                .presentationSizing(.form)
         }
     }
 }
