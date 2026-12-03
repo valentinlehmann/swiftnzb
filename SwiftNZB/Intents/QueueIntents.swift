@@ -10,10 +10,10 @@
 import AppIntents
 
 struct PauseAllDownloadsIntent: AppIntent {
-    static var title: LocalizedStringResource = "Pause All Downloads"
-    static var description = IntentDescription("Pauses all downloads.")
+    static let title: LocalizedStringResource = "Pause All Downloads"
+    static let description = IntentDescription("Pauses all downloads.")
     // Pausing is just a cancel plus a checkpoint write, which the app can do from the background.
-    static var openAppWhenRun = false
+    static let openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         await MainActor.run { DownloadManager.shared.pauseAll() }
@@ -22,11 +22,11 @@ struct PauseAllDownloadsIntent: AppIntent {
 }
 
 struct ResumeAllDownloadsIntent: AppIntent {
-    static var title: LocalizedStringResource = "Resume All Downloads"
-    static var description = IntentDescription("Opens SwiftNZB and resumes all downloads.")
+    static let title: LocalizedStringResource = "Resume All Downloads"
+    static let description = IntentDescription("Opens SwiftNZB and resumes all downloads.")
     /// Downloading needs the app in front. Resuming from the background would start a job iOS
     /// suspends seconds later, so this opens the app instead of pretending to work.
-    static var openAppWhenRun = true
+    static let openAppWhenRun = true
 
     func perform() async throws -> some IntentResult {
         await MainActor.run { DownloadManager.shared.resumeAll() }
@@ -35,9 +35,9 @@ struct ResumeAllDownloadsIntent: AppIntent {
 }
 
 struct DownloadStatusIntent: AppIntent {
-    static var title: LocalizedStringResource = "Check Download Status"
-    static var description = IntentDescription("Shows the current download and its progress.")
-    static var openAppWhenRun = false
+    static let title: LocalizedStringResource = "Check Download Status"
+    static let description = IntentDescription("Shows the current download and its progress.")
+    static let openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         .result(dialog: await MainActor.run { Self.status() })
