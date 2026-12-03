@@ -7,6 +7,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct QueueView: View {
+    @Binding var selection: UUID?
+    /// Owned here and handed to the List: a toolbar button writing the inherited `\.editMode`
+    /// never reached the List, so no reorder handles appeared.
+    @State private var editMode: EditMode = .inactive
     @State private var manager = DownloadManager.shared
     @State private var router = AppRouter.shared
     @State private var isImporting = false
@@ -45,7 +49,6 @@ struct QueueView: View {
                 .presentationSizing(.form)
         }
         .navigationTitle("Queue")
-        .navigationDestination(for: UUID.self) { JobDetailView(jobID: $0) }
         .toolbar { toolbar }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: nzbTypes, allowsMultipleSelection: false) { result in
             if case let .success(urls) = result, let url = urls.first {
@@ -184,7 +187,7 @@ struct QueueView: View {
     }
 
     private var list: some View {
-        List {
+        List(selection: $selection) {
             if let active = manager.activeJob {
                 Section {
                     summaryHeader(active)
@@ -214,6 +217,7 @@ struct QueueView: View {
             }
         }
         .animation(.default, value: manager.isWaitingForNetwork)
+        .environment(\.editMode, $editMode)
     }
 
     @ToolbarContentBuilder
@@ -230,8 +234,18 @@ struct QueueView: View {
                 }
             }
         }
-        if waitingJobs.count > 1 {
-            ToolbarItem(placement: .topBarLeading) { EditButton() }
+        // Stays while editing, or cancelling down to one queued job would strand edit mode.
+        if waitingJobs.count > 1 || editMode.isEditing {
+            // A symbol, not the system EditButton: text-only items stay in a horizontal bar, which
+            // on iPhone Duo would cost a row of the outer display's height for one button.
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                } label: {
+                    Label(editMode.isEditing ? "Done" : "Reorder",
+                          systemImage: editMode.isEditing ? "checkmark" : "arrow.up.arrow.down")
+                }
+            }
         }
         ToolbarItem(placement: .primaryAction) {
             Button { presentImporter() } label: { Label("Add NZB", systemImage: "plus") }
