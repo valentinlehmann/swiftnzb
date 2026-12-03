@@ -42,6 +42,12 @@ final class DownloadManager {
     private(set) var isWaitingForNetwork = false
     private(set) var isQueuePaused = false
 
+    /// Nothing in the queue can run: it is held by Pause All, or every job in it was paused on its
+    /// own screen. The toolbar offers Resume All then, since Pause All would have nothing to do.
+    var isEverythingPaused: Bool {
+        isQueuePaused || (!queueJobs.isEmpty && queueJobs.allSatisfy { $0.status == .paused })
+    }
+
     private let engine = NZBDownloadEngine()
     private var streamTask: Task<Void, Never>?
     private var perFileBytes: [String: Int] = [:]
@@ -194,6 +200,12 @@ final class DownloadManager {
 
     func resumeAll() {
         isQueuePaused = false
+        // Every job, including those paused one by one: starting only the queued ones left a job
+        // paused from its own screen stuck, with Pause All and Resume All both doing nothing.
+        for job in jobs where job.status == .paused { updateJob(job.id) { $0.status = .queued } }
+        // A pause still winding down restarts instead of settling into paused.
+        if activeJobID != nil, activeIntent == .pause { resumeRequestedForActive = true }
+        save()
         startNextIfNeeded()
     }
 
