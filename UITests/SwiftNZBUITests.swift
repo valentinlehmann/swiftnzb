@@ -207,6 +207,27 @@ final class SwiftNZBUITests: XCTestCase {
         backToSettingsList()
     }
 
+    /// A job paused on its own screen leaves nothing for Pause All to pause, so the toolbar offers
+    /// Resume All, and that resumes it (it used to start only queued jobs, so both did nothing).
+    func testDBPauseOneThenResumeAll() {
+        importNZB("slow")
+        let row = app.buttons.matching(NSCompoundPredicate(notPredicateWithSubpredicate: finishedPredicate("slow")))
+            .matching(NSPredicate(format: "label BEGINSWITH 'slow, '")).firstMatch
+        tap(row)
+        tap(app.buttons["Pause"])
+        XCTAssertTrue(app.staticTexts["Paused"].waitForExistence(timeout: 15))
+        backToDownloads()
+        XCTAssertTrue(app.buttons["Resume All"].waitForExistence(timeout: 5))
+        tap(app.buttons["Resume All"])
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'slow, Downloading'")).firstMatch
+            .waitForExistence(timeout: 15))
+        tap(app.buttons["Pause All"])
+        XCTAssertTrue(app.buttons["Resume All"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS ', Paused,'")).firstMatch
+            .waitForExistence(timeout: 15))
+        cancelQueue()
+    }
+
     func testDPauseFromSettings() {
         importNZB("slow")
         tap(app.buttons["Settings"].firstMatch)
