@@ -26,7 +26,7 @@ struct StorageSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Output Layout", selection: $settingsStore.settings.folderMode) {
+                Picker("Folder Layout", selection: $settingsStore.settings.folderMode) {
                     ForEach(FolderMode.allCases, id: \.self) { mode in
                         Text(mode.title).tag(mode)
                     }
@@ -54,13 +54,13 @@ struct StorageSettingsView: View {
             } header: {
                 Text("Downloads List")
             } footer: {
-                Text("How long a finished download stays in the list. Removing an entry also discards whatever a failed download left half-finished. Files that made it to the Files app are never touched.")
+                Text("How long finished downloads stay in the list. Removing one deletes partial data but never files in the Files app.")
             }
 
             Section {
                 Toggle("Choose Files on Import", isOn: $settingsStore.settings.fileSelectionOnImport)
             } header: {
-                Text("Expert")
+                Text("Advanced")
             } footer: {
                 Text("Shows the file list when you add an NZB, so you can leave parts out. Repair and extraction need every volume and PAR2 file a post carries, so a partial pick usually produces a download you can't open.")
             }

@@ -17,12 +17,11 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 Section {
-                    row("Servers", "Accounts and the default server", "server.rack") { ServersSettingsView() }
-                    row("Connections", "Parallel connections per download", "point.3.connected.trianglepath.dotted") { ConnectionsSettingsView() }
-                    row("Bandwidth", "Speed limit and cellular use", "speedometer") { BandwidthSettingsView() }
+                    row("Servers", "Accounts and default server", "server.rack") { ServersSettingsView() }
+                    row("Network", "Connections, speed limit and cellular", "network") { NetworkSettingsView() }
                     row("Post-Processing", "PAR2 repair and RAR extraction", "wand.and.stars") { PostProcessingSettingsView() }
-                    row("Files & Storage", "Output location and free space", "folder") { StorageSettingsView() }
-                    row("Background", "Screen, notifications and background time", "bolt.badge.clock") { BackgroundSettingsView() }
+                    row("Files & Storage", "Folders and free space", "folder") { StorageSettingsView() }
+                    row("Background & Notifications", "Notifications, screen, background", "bell.badge") { BackgroundSettingsView() }
                 }
                 Section {
                     // Always here, whether or not there are free downloads left: this is where a
@@ -53,7 +52,7 @@ struct SettingsView: View {
 
     private var proSubtitle: LocalizedStringKey {
         if entitlements.isPro {
-            return purchases.isGrandfathered ? "Included, for good" : "Unlimited downloads"
+            return purchases.isGrandfathered ? "Included" : "Unlimited downloads"
         }
         return "^[\(entitlements.freeDownloadsRemaining) free download](inflect: true) left"
     }

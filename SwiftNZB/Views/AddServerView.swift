@@ -26,7 +26,7 @@ struct AddServerView: View {
             }
 
             Section("Server") {
-                field("Name", prompt: Text("My Provider")) { TextField("Name", text: $viewModel.name, prompt: $0) }
+                field("Name", prompt: Text("My Server")) { TextField("Name", text: $viewModel.name, prompt: $0) }
                 field("Host", prompt: Text(verbatim: "news.example.com")) { TextField("Host", text: $viewModel.host, prompt: $0) }
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

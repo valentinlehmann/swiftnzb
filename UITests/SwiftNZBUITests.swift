@@ -45,7 +45,7 @@ final class SwiftNZBUITests: XCTestCase {
         task("download and open it") {
             importNZB("small")
             tap(finishedRow("small"), timeout: 30)
-            XCTAssertTrue(app.staticTexts["Completed"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["Finished"].waitForExistence(timeout: 10))
         }
         snapshot("finished-download")
     }
@@ -132,7 +132,7 @@ final class SwiftNZBUITests: XCTestCase {
     func test7ExtractedFolderShowsItsFiles() {
         importNZB("album")
         tap(finishedRow("album"), timeout: 30)
-        XCTAssertTrue(app.staticTexts["Completed"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Finished"].waitForExistence(timeout: 10))
         snapshot("extracted-folder")   // before the checks, so a regression is on screen too
         XCTAssertTrue(app.staticTexts["01-track.bin"].exists)
         XCTAssertTrue(app.staticTexts["02-track.bin"].exists)
@@ -163,7 +163,7 @@ final class SwiftNZBUITests: XCTestCase {
         let added = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count > %d", count), object: albums)
         XCTAssertEqual(XCTWaiter.wait(for: [added], timeout: 30), .completed)
         tap(albums.firstMatch)   // newest first
-        XCTAssertTrue(app.staticTexts["Completed"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Finished"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Extract Again"].exists)
         backToDownloads()
         setLayout("Subfolder per Download")   // the tests after this one expect the default layout
@@ -174,9 +174,9 @@ final class SwiftNZBUITests: XCTestCase {
     func testASettingsScreens() {
         tap(app.buttons["Settings"].firstMatch)
         snapshot("settings")
-        for (row, name) in [("Servers", "servers"), ("Connections", "connections"), ("Bandwidth", "bandwidth"),
+        for (row, name) in [("Servers", "servers"), ("Network", "network"),
                             ("Post-Processing", "post-processing"), ("Files & Storage", "storage"),
-                            ("Background", "background"), ("SwiftNZB Pro", "pro"), ("About", "about")] {
+                            ("Background & Notifications", "background"), ("SwiftNZB Pro", "pro"), ("About", "about")] {
             tap(button(containing: row))
             sleep(1)
             snapshot("settings-\(name)")
@@ -200,7 +200,7 @@ final class SwiftNZBUITests: XCTestCase {
         closeSettings()
         task("limit the download speed") {
             tap(app.buttons["Settings"].firstMatch)
-            tap(button(containing: "Bandwidth"))
+            tap(button(containing: "Network"))
             tap(app.switches["Limit Download Speed"].switches.firstMatch)
             XCTAssertEqual(app.switches["Limit Download Speed"].value as? String, "1")
         }
@@ -270,7 +270,7 @@ final class SwiftNZBUITests: XCTestCase {
         // A row on the page opens its job: pushed over the page on a compact screen, beside it on a
         // wide one.
         tap(finishedRow("small"))
-        XCTAssertTrue(app.staticTexts["Completed"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Finished"].waitForExistence(timeout: 10))
         backToDownloads()
     }
 
@@ -365,7 +365,7 @@ final class SwiftNZBUITests: XCTestCase {
     private func setLayout(_ layout: String) {
         tap(app.buttons["Settings"].firstMatch)
         tap(button(containing: "Files & Storage"))
-        tap(button(containing: "Output Layout"))
+        tap(button(containing: "Folder Layout"))
         tap(app.buttons[layout])
     }
 

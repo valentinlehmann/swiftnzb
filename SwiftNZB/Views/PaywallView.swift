@@ -116,7 +116,7 @@ struct PaywallView: View {
         Section {
             feature("Unlimited downloads")
             feature("Everything else stays exactly as it is")
-            feature("One purchase covers all your devices")
+            feature("Works on all your devices")
         }
     }
 
@@ -223,7 +223,7 @@ struct PaywallView: View {
                 Task { await purchases.loadProducts() }
             }
         } footer: {
-            Text("The App Store did not return the prices. Check your connection and try again.")
+            Text("Couldn't load prices. Check your connection and try again.")
         }
     }
 
@@ -252,7 +252,7 @@ struct PaywallView: View {
         if purchases.activeProduct == .lifetime, purchases.hasActiveSubscription {
             return "Lifetime is yours for good. Your subscription is still active and still billing, so cancel it under Manage Subscription."
         }
-        return "Thanks. Downloads are unlimited on every device signed in to your Apple Account."
+        return "Unlimited downloads on all devices using this Apple Account."
     }
 
     // MARK: - Actions
