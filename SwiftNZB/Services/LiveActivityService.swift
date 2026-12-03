@@ -8,7 +8,8 @@
 //
 
 import Foundation
-import ActivityKit
+// ActivityKit's Activity is not yet marked Sendable; its update/end are safe to call from a Task.
+@preconcurrency import ActivityKit
 
 @MainActor
 final class LiveActivityService {

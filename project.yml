@@ -5,6 +5,9 @@ settings:
   # agvtool (what fastlane's increment_build_number drives) only writes the build number when the
   # project uses apple-generic versioning, and the Info.plist takes it from CURRENT_PROJECT_VERSION.
   VERSIONING_SYSTEM: apple-generic
+  # Swift 6 language mode, so strict concurrency checking covers the app and widget as it does the
+  # packages. XcodeGen's default is 5.0.
+  SWIFT_VERSION: "6.0"
 
 # Local Swift packages live in-repo under Packages/ (their sources ARE committed — see
 # .gitignore, which deliberately does NOT ignore Packages/). The remote Unrar dependency is
@@ -135,3 +138,6 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: de.valentinlehmann.swiftnzb.uitests
         TEST_TARGET_NAME: SwiftNZB
+        # XCUIApplication is main-actor isolated and XCTestCase's setUp is not, so Swift 6 mode would
+        # mean annotating every test; the tests never ship, so they stay in Swift 5 mode.
+        SWIFT_VERSION: "5.0"
