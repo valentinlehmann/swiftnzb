@@ -25,7 +25,7 @@ enum JobStatus: String, Codable, CaseIterable, Sendable {
         case .verifying: return "Verifying"
         case .repairing: return "Repairing"
         case .extracting: return "Extracting"
-        case .completed: return "Completed"
+        case .completed: return "Finished"
         case .failed: return "Failed"
         case .cancelled: return "Cancelled"
         }

@@ -11,7 +11,7 @@ import AppIntents
 
 struct PauseAllDownloadsIntent: AppIntent {
     static var title: LocalizedStringResource = "Pause All Downloads"
-    static var description = IntentDescription("Pauses every download in the queue.")
+    static var description = IntentDescription("Pauses all downloads.")
     // Pausing is just a cancel plus a checkpoint write, which the app can do from the background.
     static var openAppWhenRun = false
 
@@ -23,7 +23,7 @@ struct PauseAllDownloadsIntent: AppIntent {
 
 struct ResumeAllDownloadsIntent: AppIntent {
     static var title: LocalizedStringResource = "Resume All Downloads"
-    static var description = IntentDescription("Opens SwiftNZB and starts the queue again.")
+    static var description = IntentDescription("Opens SwiftNZB and resumes all downloads.")
     /// Downloading needs the app in front. Resuming from the background would start a job iOS
     /// suspends seconds later, so this opens the app instead of pretending to work.
     static var openAppWhenRun = true
@@ -36,7 +36,7 @@ struct ResumeAllDownloadsIntent: AppIntent {
 
 struct DownloadStatusIntent: AppIntent {
     static var title: LocalizedStringResource = "Check Download Status"
-    static var description = IntentDescription("Reports what SwiftNZB is downloading and how far it has got.")
+    static var description = IntentDescription("Shows the current download and its progress.")
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
