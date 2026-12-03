@@ -250,11 +250,11 @@ struct DownloadsView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 if showsList && !manager.queueJobs.isEmpty {
                     Button {
-                        if manager.isQueuePaused { manager.resumeAll() } else { manager.pauseAll() }
+                        if manager.isEverythingPaused { manager.resumeAll() } else { manager.pauseAll() }
                     } label: {
                         Label(
-                            manager.isQueuePaused ? "Resume All" : "Pause All",
-                            systemImage: manager.isQueuePaused ? "play.fill" : "pause.fill"
+                            manager.isEverythingPaused ? "Resume All" : "Pause All",
+                            systemImage: manager.isEverythingPaused ? "play.fill" : "pause.fill"
                         )
                         .contentTransition(.symbolEffect(.replace))
                     }
