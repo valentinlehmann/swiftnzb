@@ -40,12 +40,19 @@ final class DownloadManager {
     private(set) var aggregateBytesPerSecond: Int = 0
     private(set) var activeConnections: Int = 0
     private(set) var isWaitingForNetwork = false
-    private(set) var isQueuePaused = false
+    /// Pause All's hold on the queue. Saved, so a held queue stays held when iOS ends the app in the
+    /// background or the user quits it; it used to come back running.
+    private(set) var isQueuePaused = UserDefaults.standard.bool(forKey: "queuePaused") {
+        didSet { UserDefaults.standard.set(isQueuePaused, forKey: "queuePaused") }
+    }
 
-    /// Nothing in the queue can run: it is held by Pause All, or every job in it was paused on its
-    /// own screen. The toolbar offers Resume All then, since Pause All would have nothing to do.
+    /// Nothing in the queue is running or about to: it is held by Pause All, or every job in it was
+    /// paused on its own screen. A job still winding down from a pause counts as paused, so the
+    /// toolbar flips to Resume All the moment Pause All is tapped.
     var isEverythingPaused: Bool {
-        isQueuePaused || (!queueJobs.isEmpty && queueJobs.allSatisfy { $0.status == .paused })
+        if activeJobID != nil, activeIntent != .pause { return false }
+        return isQueuePaused
+            || (!queueJobs.isEmpty && queueJobs.allSatisfy { $0.status == .paused || $0.id == activeJobID })
     }
 
     private let engine = NZBDownloadEngine()
@@ -137,6 +144,9 @@ final class DownloadManager {
     // MARK: - Queue actions
 
     func enqueue(_ job: DownloadJob) {
+        // A hold on an empty queue holds nothing the user can see; the first new download lifts it
+        // rather than sitting in a queue whose Resume All the user never asked for.
+        if queueJobs.isEmpty { isQueuePaused = false }
         jobs.append(job)
         save()
         startNextIfNeeded()
@@ -153,9 +163,9 @@ final class DownloadManager {
         }
     }
 
+    /// Resume one job. It runs next, even while Pause All holds the rest: the user asked for this
+    /// one, not for the whole queue (it used to lift the hold and start whichever job came first).
     func resume(_ id: UUID) {
-        // Resuming any single job implies the queue should run again.
-        isQueuePaused = false
         if id == activeJobID {
             // A pause is still winding down; ask it to restart rather than settle into paused.
             resumeRequestedForActive = true
@@ -168,7 +178,7 @@ final class DownloadManager {
             }
         }
         save()
-        startNextIfNeeded()
+        startNextIfNeeded(preferring: id)
     }
 
     func cancel(_ id: UUID) {
@@ -266,12 +276,15 @@ final class DownloadManager {
 
     // MARK: - Scheduling
 
-    private func startNextIfNeeded() {
-        guard !isQueuePaused, activeJobID == nil, streamTask == nil else { return }
+    /// Start the next queued job, or `preferred` when the user resumed that one by hand; it runs
+    /// even while Pause All holds the rest of the queue.
+    private func startNextIfNeeded(preferring preferred: UUID? = nil) {
+        guard preferred != nil || !isQueuePaused, activeJobID == nil, streamTask == nil else { return }
         guard NetworkPathObserver.shared.isOnline else { return }
         if SettingsStore.shared.settings.pauseOnCellular,
            NetworkPathObserver.shared.isExpensive || NetworkPathObserver.shared.isConstrained { return }
-        guard let next = jobs.first(where: { $0.status == .queued }) else { return }
+        let wanted = jobs.first { $0.id == preferred && $0.status == .queued }
+        guard let next = wanted ?? (isQueuePaused ? nil : jobs.first { $0.status == .queued }) else { return }
         guard let server = server(for: next) else {
             updateJob(next.id) {
                 $0.status = .failed
