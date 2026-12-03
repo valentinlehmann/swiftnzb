@@ -22,6 +22,9 @@ final class DownloadManager {
     static let shared = DownloadManager()
 
     private(set) var jobs: [DownloadJob] = []
+    /// Jobs whose archives are being re-extracted, so a second Extract Again cannot start two unrar
+    /// runs into the same folder (the job screen is rebuilt whenever the selection changes).
+    private(set) var extractingJobIDs: Set<UUID> = []
     /// Every start/finish path routes through this, so the screen-awake flag follows it rather
     /// than being toggled by hand in each of them.
     private(set) var activeJobID: UUID? { didSet { refreshIdleTimer() } }
@@ -213,7 +216,10 @@ final class DownloadManager {
     /// strands those bytes: no screen can reach that folder again. Every removal path (swipe,
     /// multi-select, Clear All, the retention prune) goes through here for that reason.
     private func forget(where predicate: (DownloadJob) -> Bool) {
-        let doomed = Set(jobs.filter { $0.status.isTerminal && predicate($0) }.map(\.id))
+        // Never the active job: a job cancelled during post-processing is already .cancelled, and
+        // forgetting it then would let the pipeline finish as if it had completed (spending a
+        // free download) and leave its output behind.
+        let doomed = Set(jobs.filter { $0.status.isTerminal && predicate($0) && $0.id != activeJobID }.map(\.id))
         guard !doomed.isEmpty else { return }
         for id in doomed { FileLocationService.shared.removeWorkingDirectory(forJobID: id) }
         jobs.removeAll { doomed.contains($0.id) }
@@ -532,7 +538,8 @@ final class DownloadManager {
             j.currentStep = nil
             j.completedAt = Date()
             j.downloadedBytes = j.totalBytes
-            j.completedFolderRelativePath = destDir.lastPathComponent
+            // Empty for the flat layout's shared folder; its name would point at complete/complete.
+            j.completedFolderRelativePath = destDir == FileLocationService.shared.completeFolder ? "" : destDir.lastPathComponent
             j.errorMessage = notes.isEmpty ? nil : notes.joined(separator: " ")
             j.files = j.files.map { var f = $0; f.segments = []; return f }   // free per-segment metadata
         }
@@ -560,9 +567,14 @@ final class DownloadManager {
     /// Returns true when the archive needs a password the job doesn't have, so the UI can ask.
     @discardableResult
     func extractAgain(_ jobID: UUID, password: String? = nil) async -> Bool {
-        guard let job = jobs.first(where: { $0.id == jobID }) else { return false }
         let settings = SettingsStore.shared.settings
-        let dir = FileLocationService.shared.completedDirectory(for: job, mode: settings.folderMode)
+        guard let job = jobs.first(where: { $0.id == jobID }) else { return false }
+        // The job's own recorded folder, never the flat layout's shared one: unrar would extract
+        // every job's archives there, and deleteArchives would then remove all of them.
+        let dir = FileLocationService.shared.outputFolder(for: job, mode: settings.folderMode)
+        guard dir != FileLocationService.shared.completeFolder,
+              extractingJobIDs.insert(jobID).inserted else { return false }
+        defer { extractingJobIDs.remove(jobID) }
         let password = password ?? job.password
         let outcome = await Task.detached {
             let outcome = ArchiveExtractor.extract(in: dir, to: dir, password: password)
