@@ -207,6 +207,27 @@ final class SwiftNZBUITests: XCTestCase {
         backToSettingsList()
     }
 
+    /// A job paused on its own screen leaves nothing for Pause All to pause, so the toolbar offers
+    /// Resume All, and that resumes it (it used to start only queued jobs, so both did nothing).
+    func testDBPauseOneThenResumeAll() {
+        importNZB("slow")
+        let row = app.buttons.matching(NSCompoundPredicate(notPredicateWithSubpredicate: finishedPredicate("slow")))
+            .matching(NSPredicate(format: "label BEGINSWITH 'slow, '")).firstMatch
+        tap(row)
+        tap(app.buttons["Pause"])
+        XCTAssertTrue(app.staticTexts["Paused"].waitForExistence(timeout: 15))
+        backToDownloads()
+        XCTAssertTrue(app.buttons["Resume All"].waitForExistence(timeout: 5))
+        tap(app.buttons["Resume All"])
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'slow, Downloading'")).firstMatch
+            .waitForExistence(timeout: 15))
+        tap(app.buttons["Pause All"])
+        XCTAssertTrue(app.buttons["Resume All"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS ', Paused,'")).firstMatch
+            .waitForExistence(timeout: 15))
+        cancelQueue()
+    }
+
     func testDPauseFromSettings() {
         importNZB("slow")
         tap(app.buttons["Settings"].firstMatch)
@@ -382,10 +403,24 @@ final class SwiftNZBUITests: XCTestCase {
         XCTAssertTrue(close.waitForNonExistence(timeout: 5))
     }
 
-    /// Opens a fixture NZB the way Files would and confirms the import sheet.
+    /// Opens a fixture NZB the way Files would and confirms the add sheet. A long run spends the free
+    /// tier's 10 downloads; when the import meets the paywall instead, the free count is reset from
+    /// the DEBUG Entitlement screen and the import tried again.
     private func importNZB(_ name: String) {
         let dir = env["FIXTURES"] ?? "/tmp/swiftnzb-uitest"
-        app.open(URL(fileURLWithPath: "\(dir)/\(name).nzb"))
+        let url = URL(fileURLWithPath: "\(dir)/\(name).nzb")
+        app.open(url)
+        if !app.buttons["Add"].waitForExistence(timeout: 5) {
+            if app.buttons["Close"].exists { app.buttons["Close"].tap() }   // the limit-reached paywall
+            app.buttons["Settings"].firstMatch.tap()
+            app.buttons.matching(NSPredicate(format: "label CONTAINS 'Entitlement'")).firstMatch.tap()
+            XCTAssertTrue(app.buttons["Reset Free Downloads"].waitForExistence(timeout: 5))
+            app.buttons["Reset Free Downloads"].tap()
+            app.buttons.matching(identifier: "BackButton").firstMatch.tap()   // Close sits on the Settings list
+            XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+            app.buttons["Close"].tap()
+            app.open(url)
+        }
         tap(app.buttons["Add"])
     }
 
