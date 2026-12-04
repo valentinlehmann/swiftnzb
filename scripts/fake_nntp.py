@@ -43,7 +43,11 @@ FIXTURES = {               # name: (behaviour, [(filename, size or contents)])
     "multi":   ("fast",    [("a.bin", 800_000), ("b.bin", 800_000), ("c.bin", 800_000)]),
     "slow":    ("slow",    [("slow.bin", 6_000_000)]),
     "missing": ("missing", [("missing.bin", 1_000_000)]),
+    "dotdot":  ("fast",    [("dotdot.bin", 300_000)]),
 }
+# NZB titles (<meta type="title">), which name the download and its folder. ".." checks that a
+# hostile title can't make the folder resolve to Documents itself.
+TITLES = {"dotdot": ".."}
 
 
 def yenc_lines(data):
@@ -99,6 +103,7 @@ def build(out_dir):
         with open(os.path.join(out_dir, f"{name}.nzb"), "w") as f:
             f.write('<?xml version="1.0" encoding="UTF-8"?>\n'
                     '<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">'
+                    + (f'<head><meta type="title">{TITLES[name]}</meta></head>' if name in TITLES else "")
                     + "".join(xml_files) + "</nzb>\n")
     return articles
 
