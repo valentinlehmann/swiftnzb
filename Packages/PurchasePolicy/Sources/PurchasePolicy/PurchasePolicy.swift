@@ -34,6 +34,14 @@ public enum FreeTier {
         max(0, limit - counted - reserved)
     }
 
+    /// Whether a download not yet counted holds one of the remaining free slots. Everything but a
+    /// finished or cancelled one does, failed included: a failed download can be resumed, so
+    /// releasing its slot let anyone import past the limit by making jobs fail (no server, a wrong
+    /// password) and resuming them all later. A cancelled one can't be resumed.
+    public static func holdsSlot(isFinished: Bool, isCancelled: Bool, isCounted: Bool) -> Bool {
+        !isFinished && !isCancelled && !isCounted
+    }
+
     /// Idempotent and self-bounding. Membership is what makes double-counting impossible — a torn
     /// write, a re-entered post-processing pass or a pruned history cannot spend a slot twice —
     /// and the `limit` check is what keeps the set small enough to live in a keychain item forever.

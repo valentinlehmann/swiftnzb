@@ -47,7 +47,13 @@ struct JobDetailView: View {
             .task(id: "\(completedFolder(job)?.path ?? "")|\(manager.extractingJobIDs.contains(job.id))") {
                 guard let folder = completedFolder(job) else { return }
                 let shared = folder == FileLocationService.shared.completeFolder
-                let files = await Task.detached { OutputFile.list(in: folder, recursive: !shared) }.value
+                var files = await Task.detached { OutputFile.list(in: folder, recursive: !shared) }.value
+                // The Single Folder layout's folder holds every job's files; list only this one's.
+                // ponytail: extracted files aren't in job.files, so they show only in Files here.
+                if shared {
+                    let names = Set(job.files.map(\.filename))
+                    files = files.filter { names.contains($0.url.lastPathComponent) }
+                }
                 // A listing for a job no longer on screen must not land on the one that is.
                 guard !Task.isCancelled else { return }
                 outputFiles = files
@@ -107,7 +113,13 @@ struct JobDetailView: View {
                         Text(completedAt.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
-                Button { if let folder = completedFolder(job) { showInFiles(folder) } } label: {
+                // Nothing happens if the system declines it; the per-file ShareLink rows stay the
+                // reliable way out.
+                Button {
+                    if let folder = completedFolder(job), let url = FileLocationService.shared.filesAppURL(for: folder) {
+                        openURL(url)
+                    }
+                } label: {
                     Label("Show in Files", systemImage: "folder")
                 }
             } else {
@@ -236,14 +248,6 @@ struct JobDetailView: View {
         return FileLocationService.shared.outputFolder(for: job, mode: SettingsStore.shared.settings.folderMode)
     }
 
-    /// Open the download's folder in the Files app. `shareddocuments:` is the scheme Files
-    /// answers to for a path inside a sharing-enabled app container, which is where completed
-    /// downloads live (`UIFileSharingEnabled`). Nothing happens if the system declines it, so the
-    /// per-file ShareLink rows below stay the reliable way out.
-    private func showInFiles(_ folder: URL) {
-        if let url = FileLocationService.shared.filesAppURL(for: folder) { openURL(url) }
-    }
-
     /// Not in the flat layout's shared folder, where extraction would touch every job's archives.
     private func canExtractAgain(_ job: DownloadJob) -> Bool {
         job.files.contains { $0.kind == .archivePart } && completedFolder(job) != FileLocationService.shared.completeFolder
@@ -313,11 +317,10 @@ private struct OutputFile: Hashable, Sendable {
     /// the flat layout's shared folder, which holds every other job's output too.
     static func list(in folder: URL, recursive: Bool) -> [OutputFile] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
-        let urls = recursive
-            ? FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
-                                             options: [.skipsHiddenFiles, .skipsPackageDescendants])?.allObjects as? [URL] ?? []
-            : (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys,
-                                                            options: [.skipsHiddenFiles])) ?? []
+        let options: FileManager.DirectoryEnumerationOptions = recursive
+            ? [.skipsHiddenFiles, .skipsPackageDescendants] : [.skipsHiddenFiles, .skipsSubdirectoryDescendants]
+        let urls = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
+                                                  options: options)?.allObjects as? [URL] ?? []
         let root = folder.resolvingSymlinksInPath().path
         return urls.compactMap { url -> OutputFile? in
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { return nil }

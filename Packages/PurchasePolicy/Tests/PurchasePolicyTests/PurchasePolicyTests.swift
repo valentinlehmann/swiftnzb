@@ -128,4 +128,12 @@ struct GrandfatheringTests {
             originalAppVersion: "10", cutoffBuild: 11, isProduction: true))
         #expect("9" > "10")   // the trap this guards against, pinned so the reason stays visible
     }
+
+@Test func failedDownloadsHoldTheirFreeSlot() {
+    // Failed can be resumed later, so it keeps its slot (it used to give it back).
+    #expect(FreeTier.holdsSlot(isFinished: false, isCancelled: false, isCounted: false))
+    #expect(!FreeTier.holdsSlot(isFinished: true, isCancelled: false, isCounted: false))
+    #expect(!FreeTier.holdsSlot(isFinished: false, isCancelled: true, isCounted: false))
+    #expect(!FreeTier.holdsSlot(isFinished: false, isCancelled: false, isCounted: true))
+}
 }
