@@ -560,6 +560,20 @@ final class DownloadManager {
         let moved = await Task.detached {
             Self.finalizeFiles(workDir: workDir, destDir: destDir, didExtract: didExtract, deleteArchives: deleteArchives)
         }.value
+        guard let moved else {
+            // The working directory still holds what didn't move; deleting it, as before, lost the
+            // download while it showed as finished. Resume runs post-processing again.
+            updateJob(jobID) {
+                $0.status = .failed
+                $0.currentStep = nil
+                $0.errorMessage = "Couldn't move the files to the Downloads folder."
+            }
+            activeJobID = nil
+            save()
+            LiveActivityService.shared.end()
+            startNextIfNeeded()
+            return
+        }
         FileLocationService.shared.removeWorkingDirectory(forJobID: jobID)
 
         if wasCancelled(jobID) { finishCancelledPostProcessing(jobID); return }
@@ -672,28 +686,38 @@ final class DownloadManager {
         }
     }
 
-    /// Move payload to `destDir`; delete or relocate archive/par2 files per settings.
-    /// Returns the names moved.
-    nonisolated private static func finalizeFiles(workDir: URL, destDir: URL, didExtract: Bool, deleteArchives: Bool) -> [String] {
-        guard let items = try? FileManager.default.contentsOfDirectory(at: workDir, includingPropertiesForKeys: nil) else { return [] }
+    /// Move payload to `destDir`; delete or relocate archive/par2 files per settings. Returns the
+    /// names the files landed under, or nil if any could not be moved, so the caller keeps the
+    /// working directory instead of deleting it.
+    nonisolated private static func finalizeFiles(workDir: URL, destDir: URL, didExtract: Bool, deleteArchives: Bool) -> [String]? {
+        guard let items = try? FileManager.default.contentsOfDirectory(at: workDir, includingPropertiesForKeys: nil) else { return nil }
         var moved: [String] = []
+        var allMoved = true
         for item in items {
             let name = item.lastPathComponent
             if name == "checkpoint.json" || item.pathExtension.lowercased() == "part" { continue }
             if didExtract, isArchiveFile(name), deleteArchives {
                 try? FileManager.default.removeItem(at: item)
+            } else if let landed = moveInto(destDir, item) {
+                moved.append(landed)
             } else {
-                moveInto(destDir, item)
-                moved.append(name)
+                allMoved = false
             }
         }
-        return moved
+        return allMoved ? moved : nil
     }
 
-    nonisolated private static func moveInto(_ destDir: URL, _ item: URL) {
-        let dest = destDir.appendingPathComponent(item.lastPathComponent)
-        try? FileManager.default.removeItem(at: dest)
-        try? FileManager.default.moveItem(at: item, to: dest)
+    /// Never replaces what is already there: in the shared folder that was another job's file (or one
+    /// the user put there). A clash gets " (2)", as the Finder does. Returns the name it landed under.
+    nonisolated private static func moveInto(_ destDir: URL, _ item: URL) -> String? {
+        var dest = destDir.appendingPathComponent(item.lastPathComponent)
+        let base = dest.deletingPathExtension().lastPathComponent, ext = dest.pathExtension
+        var n = 2
+        while FileManager.default.fileExists(atPath: dest.path) {
+            dest = destDir.appendingPathComponent(ext.isEmpty ? "\(base) (\(n))" : "\(base) (\(n)).\(ext)")
+            n += 1
+        }
+        return (try? FileManager.default.moveItem(at: item, to: dest)) != nil ? dest.lastPathComponent : nil
     }
 
     nonisolated private static func isArchiveFile(_ name: String) -> Bool {
