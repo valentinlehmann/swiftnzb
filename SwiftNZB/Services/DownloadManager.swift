@@ -56,6 +56,9 @@ final class DownloadManager {
     /// Set when the user hits Resume while a pause is still winding down, so the job restarts
     /// instead of settling into the paused state the wind-down was about to apply.
     private var resumeRequestedForActive = false
+    /// Jobs resumed one by one: they start next, ahead of the queue and despite Pause All's hold,
+    /// whenever the queue can start something (after the running job, once back online).
+    private var runNext: Set<UUID> = []
 
     private init() {}
 
@@ -133,9 +136,9 @@ final class DownloadManager {
     // MARK: - Queue actions
 
     func enqueue(_ job: DownloadJob) {
-        // A hold on an empty queue holds nothing the user can see; the first new download lifts it
-        // rather than sitting in a queue whose Resume All the user never asked for.
-        if queueJobs.isEmpty { isQueuePaused = false }
+        // A hold with nothing queued or paused holds nothing the user can see (the running job
+        // started despite it); the next download lifts it rather than waiting on a Resume All.
+        if !jobs.contains(where: { $0.status == .queued || $0.status == .paused }) { isQueuePaused = false }
         jobs.append(job)
         save()
         startNextIfNeeded()
@@ -166,8 +169,9 @@ final class DownloadManager {
                 $0.errorMessage = nil
             }
         }
+        runNext.insert(id)
         save()
-        startNextIfNeeded(preferring: id)
+        startNextIfNeeded()
     }
 
     func cancel(_ id: UUID) {
@@ -265,13 +269,14 @@ final class DownloadManager {
 
     /// Start the next queued job, or `preferred` when the user resumed that one by hand; it runs
     /// even while Pause All holds the rest of the queue.
-    private func startNextIfNeeded(preferring preferred: UUID? = nil) {
-        guard preferred != nil || !isQueuePaused, activeJobID == nil, streamTask == nil else { return }
+    private func startNextIfNeeded() {
+        guard activeJobID == nil, streamTask == nil else { return }
         guard NetworkPathObserver.shared.isOnline else { return }
         if SettingsStore.shared.settings.pauseOnCellular,
            NetworkPathObserver.shared.isExpensive || NetworkPathObserver.shared.isConstrained { return }
-        let wanted = jobs.first { $0.id == preferred && $0.status == .queued }
+        let wanted = jobs.first { runNext.contains($0.id) && $0.status == .queued }
         guard let next = wanted ?? (isQueuePaused ? nil : jobs.first { $0.status == .queued }) else { return }
+        runNext.remove(next.id)
         guard let server = server(for: next) else {
             updateJob(next.id) {
                 $0.status = .failed
@@ -474,8 +479,11 @@ final class DownloadManager {
         if wasCancelled(jobID) { finishCancelledPostProcessing(jobID); return }
 
         let workDir = FileLocationService.shared.workingDirectory(forJobID: jobID)
-        let destDir = FileLocationService.shared.completedDirectory(
+        let configured = FileLocationService.shared.completedDirectory(
             for: job, mode: SettingsStore.shared.settings.folderMode)
+        // Its own folder even when an earlier download had the same name: sharing it renamed this
+        // one's RAR volumes apart ("x.part01 (2).rar") and let Extract Again reach the other's.
+        let destDir = configured == FileLocationService.shared.completeFolder ? configured : Self.unused(configured)
         FileLocationService.shared.ensureDirectory(destDir)
         let settings = SettingsStore.shared.settings
 
@@ -663,34 +671,42 @@ final class DownloadManager {
         }
     }
 
-    /// Move payload to `destDir`; delete or relocate archive/par2 files per settings. False if any
-    /// file could not be moved, so the caller keeps the working directory instead of deleting it.
+    /// Move payload to `destDir`; delete or relocate archive/par2 files per settings. All or
+    /// nothing: if one file can't move, the ones already moved go back and this returns false, so
+    /// the caller keeps the working directory. Resume picks up from it, and a file missing there
+    /// would come back as a zero-filled one marked complete.
     nonisolated private static func finalizeFiles(workDir: URL, destDir: URL, didExtract: Bool, deleteArchives: Bool) -> Bool {
-        guard let items = try? FileManager.default.contentsOfDirectory(at: workDir, includingPropertiesForKeys: nil) else { return false }
-        var allMoved = true
-        for item in items {
-            let name = item.lastPathComponent
-            if name == "checkpoint.json" || item.pathExtension.lowercased() == "part" { continue }
-            if didExtract, isArchiveFile(name), deleteArchives {
-                try? FileManager.default.removeItem(at: item)
-            } else if !moveInto(destDir, item) {
-                allMoved = false
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: workDir, includingPropertiesForKeys: nil) else { return false }
+        let payload = items.filter { $0.lastPathComponent != "checkpoint.json" && $0.pathExtension.lowercased() != "part" }
+        let toDelete = payload.filter { didExtract && deleteArchives && isArchiveFile($0.lastPathComponent) }
+        var moved: [(from: URL, to: URL)] = []
+        for item in payload where !toDelete.contains(item) {
+            // Never replaces what is already there: in the shared folder that was another job's
+            // file (or one the user put there).
+            let dest = unused(destDir.appendingPathComponent(item.lastPathComponent))
+            guard (try? fm.moveItem(at: item, to: dest)) != nil else {
+                for m in moved { try? fm.moveItem(at: m.to, to: m.from) }
+                return false
             }
+            moved.append((item, dest))
         }
-        return allMoved
+        for item in toDelete { try? fm.removeItem(at: item) }
+        return true
     }
 
-    /// Never replaces what is already there: in the shared folder that was another job's file (or one
-    /// the user put there). A clash gets " (2)", as the Finder does.
-    nonisolated private static func moveInto(_ destDir: URL, _ item: URL) -> Bool {
-        var dest = destDir.appendingPathComponent(item.lastPathComponent)
-        let base = dest.deletingPathExtension().lastPathComponent, ext = dest.pathExtension
-        var n = 2
-        while FileManager.default.fileExists(atPath: dest.path) {
-            dest = destDir.appendingPathComponent(ext.isEmpty ? "\(base) (\(n))" : "\(base) (\(n)).\(ext)")
+    /// `url`, or "name (2).ext", "name (3).ext"… if that is taken, as the Finder does.
+    nonisolated private static func unused(_ url: URL) -> URL {
+        let dir = url.deletingLastPathComponent()
+        // A folder's dots are part of its name ("Some.Release.Name"), not an extension.
+        let ext = url.hasDirectoryPath ? "" : url.pathExtension
+        let base = ext.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
+        var candidate = url, n = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = dir.appendingPathComponent(ext.isEmpty ? "\(base) (\(n))" : "\(base) (\(n)).\(ext)")
             n += 1
         }
-        return (try? FileManager.default.moveItem(at: item, to: dest)) != nil
+        return candidate
     }
 
     nonisolated private static func isArchiveFile(_ name: String) -> Bool {
