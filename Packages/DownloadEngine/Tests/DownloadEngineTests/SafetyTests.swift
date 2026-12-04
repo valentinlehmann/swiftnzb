@@ -12,6 +12,8 @@ struct SafetyTests {
         #expect(FileAssembler.sanitized("") == "file")
         #expect(FileAssembler.sanitized("../../etc/passwd") == "passwd")
         #expect(FileAssembler.sanitized("/absolute/path.rar") == "path.rar")
+        // 150 Cyrillic letters are 300 bytes; the filesystem allows 255.
+        #expect(FileAssembler.sanitized(String(repeating: "ж", count: 150)).utf8.count == 200)
     }
 
     @Test func sanitizeStripsIllegalCharactersAndLeadingDots() {

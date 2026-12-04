@@ -218,7 +218,10 @@ actor FileAssembler {
         if cleaned == "." || cleaned == ".." { cleaned = "" }
         // Strip leading dots so a name can't become hidden or resolve oddly.
         while cleaned.hasPrefix(".") { cleaned.removeFirst() }
-        return cleaned.isEmpty ? "file" : String(cleaned.prefix(200))
+        // 200 bytes, not characters: names max out at 255 bytes and a Cyrillic or CJK name passes
+        // that well under 200 characters (PAR2Kit truncates the same way, so both agree on a name).
+        while cleaned.utf8.count > 200 { cleaned.removeLast() }
+        return cleaned.isEmpty ? "file" : cleaned
     }
 
     private func excludeFromBackup(_ url: URL) {
