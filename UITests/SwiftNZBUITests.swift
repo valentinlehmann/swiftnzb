@@ -356,6 +356,9 @@ final class SwiftNZBUITests: XCTestCase {
         closeSettings()
         XCTAssertTrue(app.staticTexts["Welcome to SwiftNZB"].waitForExistence(timeout: 5))
         XCTAssertFalse(finishedRow("small").exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Welcome to SwiftNZB"].waitForExistence(timeout: 10), "the deleted server came back after a relaunch")
     }
 
     // MARK: - Steps
