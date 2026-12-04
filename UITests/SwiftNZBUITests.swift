@@ -17,11 +17,14 @@ final class SwiftNZBUITests: UITestCase {
     override func setUp() {
         continueAfterFailure = false
         // One launch for the whole run: relaunching per test cost seconds and tested nothing extra.
-        if app.state != .runningForeground { app.launch() }
+        let launching = app.state != .runningForeground
+        if launching { app.launch() }
         // The tests build on each other and run in name order; this only makes sure
         // a server exists whichever one runs first.
-        // The welcome state, not just any "Add Server": Settings › Servers has one too.
-        if app.staticTexts["Welcome to SwiftNZB"].waitForExistence(timeout: 3) { onboard() }
+        // The welcome state, not just any "Add Server": Settings › Servers has one too. Only a
+        // fresh launch can still be on its way there; otherwise the screen is settled.
+        let welcome = app.staticTexts["Welcome to SwiftNZB"]
+        if launching ? welcome.waitForExistence(timeout: 3) : welcome.exists { onboard() }
         closeSettings()
         // On a compact screen the previous test may have left a job pushed over the list.
         let back = app.buttons.matching(identifier: "BackButton").firstMatch
