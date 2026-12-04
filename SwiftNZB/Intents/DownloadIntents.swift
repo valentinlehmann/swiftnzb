@@ -10,7 +10,7 @@
 import AppIntents
 
 struct PauseJobIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Pause Download"
+    static let title: LocalizedStringResource = "Pause Download"
 
     @Parameter(title: "Job") var jobID: String
 
@@ -28,7 +28,7 @@ struct PauseJobIntent: LiveActivityIntent {
 }
 
 struct ResumeJobIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Resume Download"
+    static let title: LocalizedStringResource = "Resume Download"
 
     @Parameter(title: "Job") var jobID: String
 
