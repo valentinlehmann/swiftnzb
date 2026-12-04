@@ -68,14 +68,11 @@ struct JobDetailView: View {
     @ViewBuilder
     private func header(_ job: DownloadJob) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                StatusChip(status: job.status)
-                Spacer()
-                Text(verbatim: Format.percent(job.progress))
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .contentTransition(.numericText())
-                    .animation(.default, value: job.progress)
-            }
+            // No status chip: the title bar's subtitle already says it.
+            Text(verbatim: Format.percent(job.progress))
+                .font(.title3.weight(.semibold).monospacedDigit())
+                .contentTransition(.numericText())
+                .animation(.default, value: job.progress)
             ProgressView(value: job.progress)
                 .tint(job.status.tint)
                 .animation(.default, value: job.progress)
@@ -192,6 +189,9 @@ struct JobDetailView: View {
                 Image(systemName: "square.and.arrow.up").foregroundStyle(.secondary)
             }
         }
+        // The row reads as a file, not a link: a button in a List otherwise paints its whole label,
+        // size line included, in the accent color.
+        .tint(.primary)
     }
 
     @ViewBuilder

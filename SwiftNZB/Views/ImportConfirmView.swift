@@ -67,7 +67,7 @@ struct ImportConfirmView: View {
                     Text("Extraction needs extra room on top of the download size.")
                 }
 
-                Section("Server") {
+                Section {
                     Picker("Server", selection: $serverID) {
                         Text("Default").tag(UUID?.none)
                         ForEach(servers.accounts) { account in
