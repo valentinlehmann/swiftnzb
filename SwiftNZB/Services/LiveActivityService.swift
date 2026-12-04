@@ -19,6 +19,9 @@ final class LiveActivityService {
 
     private init() {}
 
+    /// The job the activity shows, which need not be the one running (paused, waiting for network).
+    var jobID: String? { activity?.attributes.jobID }
+
     var isAvailable: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
     /// End any Live Activities left over from a previous process (e.g. the app was killed while a
