@@ -163,6 +163,7 @@ final class DownloadManager {
         } else {
             updateJob(id) { if $0.status == .queued { $0.status = .paused } }
             save()
+            refreshLiveActivity()
         }
     }
 
@@ -183,6 +184,7 @@ final class DownloadManager {
         runNext.insert(id)
         save()
         startNextIfNeeded()
+        refreshLiveActivity()
     }
 
     func cancel(_ id: UUID) {
@@ -200,6 +202,7 @@ final class DownloadManager {
             stripSegmentsForHistory(id)
             FileLocationService.shared.removeWorkingDirectory(forJobID: id)
             save()
+            refreshLiveActivity()
         }
     }
 
@@ -221,6 +224,7 @@ final class DownloadManager {
         if activeJobID != nil, activeIntent == .pause { resumeRequestedForActive = true }
         save()
         startNextIfNeeded()
+        refreshLiveActivity()
     }
 
     func removeFromHistory(_ id: UUID) {
@@ -441,10 +445,9 @@ final class DownloadManager {
                 }
             case .network:
                 updateJob(jobID) { if $0.status != .cancelled { $0.status = .queued } }
-                if !NetworkPathObserver.shared.isOnline {
-                    isWaitingForNetwork = true
-                    updateLiveActivity(jobID)   // show "waiting for network" rather than dismissing
-                }
+                if !NetworkPathObserver.shared.isOnline { isWaitingForNetwork = true }
+                // "Waiting for network", or held by the cellular setting, rather than the old speed.
+                updateLiveActivity(jobID)
             case .cancel, .none:
                 updateJob(jobID) { $0.status = .cancelled }
                 stripSegmentsForHistory(jobID)
@@ -756,26 +759,44 @@ final class DownloadManager {
                 startNextIfNeeded()
             }
         }
+        refreshLiveActivity()
     }
 
     // MARK: - Live Activity
 
     private func contentState(for job: DownloadJob) -> DownloadActivityAttributes.ContentState {
         let remaining = max(0, job.totalBytes - job.downloadedBytes)
+        // Post-processing needs no network, and a paused job offers Resume: neither is "waiting".
+        let waiting = isWaitingForNetwork && job.status != .paused && job.currentStep == nil
         return DownloadActivityAttributes.ContentState(
             jobName: job.name,
             fractionComplete: job.progress,
             bytesPerSecond: aggregateBytesPerSecond,
             etaDeadline: Format.etaDeadline(remainingBytes: remaining, bytesPerSecond: aggregateBytesPerSecond),
             stepRaw: job.currentStep?.rawValue,
-            isPaused: job.status == .paused,
-            isWaitingForNetwork: isWaitingForNetwork,
+            // A job that isn't running and isn't waiting for the network is held (Pause All, the
+            // cellular setting): shown as paused, its Resume starts it, where Pause did nothing.
+            isPaused: job.status == .paused || (job.id != activeJobID && !waiting),
+            isWaitingForNetwork: waiting,
             additionalJobCount: max(0, jobs.filter { $0.status == .queued }.count)
         )
     }
 
     private func updateLiveActivity(_ jobID: UUID) {
         guard let job = jobs.first(where: { $0.id == jobID }) else { return }
+        LiveActivityService.shared.update(contentState(for: job))
+    }
+
+    /// A paused or network-parked job keeps the activity without running, so a change made outside
+    /// the engine (pause, resume, cancel, the network) has to be pushed to it here, or it keeps
+    /// buttons that do nothing. A job that can no longer run (cancelled, failed) takes it down.
+    private func refreshLiveActivity() {
+        guard let id = LiveActivityService.shared.jobID.flatMap(UUID.init(uuidString:)) else { return }
+        guard let job = jobs.first(where: { $0.id == id }),
+              id == activeJobID || job.status == .queued || job.status == .paused else {
+            LiveActivityService.shared.end()
+            return
+        }
         LiveActivityService.shared.update(contentState(for: job))
     }
 
