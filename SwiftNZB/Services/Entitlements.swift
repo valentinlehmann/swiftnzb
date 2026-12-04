@@ -59,12 +59,14 @@ final class Entitlements {
     /// Slots held by downloads that have not finished yet.
     ///
     /// A slot is only spent on completion, so without this a customer at 9 of 10 could import fifty
-    /// NZBs and watch every one finish for free. Failed jobs deliberately release their reservation:
-    /// a download that never arrived should not cost anything, and a job fails instantly when no
-    /// server is configured — holding a slot for that would read as a bug.
+    /// NZBs and watch every one finish for free. Failed jobs hold theirs too, since a failed job can
+    /// be resumed: releasing it let anyone import past the limit by making jobs fail (no server, a
+    /// wrong password) and resume them all later. Deleting a failed job frees its slot; a cancelled
+    /// one can't be resumed, so it frees it at once.
     var reservedSlots: Int {
         DownloadManager.shared.jobs.filter {
-            !$0.status.isTerminal && !countedJobIDs.contains($0.id.uuidString)
+            FreeTier.holdsSlot(isFinished: $0.status == .completed, isCancelled: $0.status == .cancelled,
+                               isCounted: countedJobIDs.contains($0.id.uuidString))
         }.count
     }
 
