@@ -23,6 +23,7 @@ struct DownloadsView: View {
     @State private var servers = ServerStore.shared
     @State private var router = AppRouter.shared
     @State private var query = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var nzbTypes: [UTType] {
         [UTType("de.valentinlehmann.swiftnzb.nzb"), UTType(filenameExtension: "nzb"), .xml]
@@ -49,7 +50,8 @@ struct DownloadsView: View {
             // No server is first run again even with old jobs listed: nothing here works without one.
             if showsList { list } else { emptyState }
         }
-        .overlay(alignment: .bottom) { freeTierBanner }
+        // An inset, not an overlay: the list scrolls its last row clear of the banner.
+        .safeAreaInset(edge: .bottom) { freeTierBanner }
         .animation(.default, value: entitlements.freeDownloadsRemaining)
         .sheet(isPresented: $showingPaywall) {
             NavigationStack { PaywallView(isModal: true) }
@@ -169,7 +171,7 @@ struct DownloadsView: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(bottomTransition)
         }
     }
 
@@ -208,18 +210,22 @@ struct DownloadsView: View {
             }
         }
         .searchable(text: $query, prompt: "Search downloads")
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom) {
             if manager.isWaitingForNetwork {
                 Label("Waiting for network…", systemImage: "wifi.exclamationmark")
                     .font(.caption)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .glassEffect(.regular, in: .capsule)
                     .padding(.bottom, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(bottomTransition)
             }
         }
         .animation(.default, value: manager.isWaitingForNetwork)
         .environment(\.editMode, $editMode)
+    }
+
+    private var bottomTransition: AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
     }
 
     @ToolbarContentBuilder
@@ -250,6 +256,7 @@ struct DownloadsView: View {
                             manager.isQueuePaused ? "Resume All" : "Pause All",
                             systemImage: manager.isQueuePaused ? "play.fill" : "pause.fill"
                         )
+                        .contentTransition(.symbolEffect(.replace))
                     }
                 }
             }
