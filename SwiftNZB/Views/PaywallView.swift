@@ -176,7 +176,7 @@ struct PaywallView: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
-    /// Same numbers as `StatusChip`, so the two capsules in the app look identical.
+    /// The one capsule in the app.
     private var bestValueChip: some View {
         Text("Best value")
             .font(.caption2.weight(.semibold))
