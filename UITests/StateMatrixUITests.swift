@@ -12,9 +12,12 @@ import XCTest
 final class StateMatrixUITests: UITestCase {
     override func setUp() {
         continueAfterFailure = false
-        if app.state != .runningForeground { app.launch() }
+        let launching = app.state != .runningForeground
+        if launching { app.launch() }
         // This class sorts before SwiftNZBUITests, so it may be first to meet the welcome state.
-        if app.staticTexts["Welcome to SwiftNZB"].waitForExistence(timeout: 3) { addServer() }
+        // Only a fresh launch can still be on its way there; otherwise the screen is settled.
+        let welcome = app.staticTexts["Welcome to SwiftNZB"]
+        if launching ? welcome.waitForExistence(timeout: 3) : welcome.exists { addServer() }
         closeSettings()
         backToDownloads()
         drainQueue()   // the next import lifts a Pause All the drain leaves on an empty queue
@@ -224,18 +227,22 @@ final class StateMatrixUITests: UITestCase {
 
     /// Cancels every job still in the queue (after holding it, so no row changes under a tap).
     private func drainQueue() {
-        let rows = queueRows
-        for _ in 0..<8 {
-            guard rows.firstMatch.waitForExistence(timeout: 2) else { return }
-            if app.buttons["Pause All"].exists { app.buttons["Pause All"].tap(); sleep(3) }
-            rows.firstMatch.tap()
-            if app.buttons["Cancel Download"].waitForExistence(timeout: 5) {
-                app.buttons["Cancel Download"].tap()
-                let confirm = app.sheets.buttons["Cancel Download"]
-                if confirm.waitForExistence(timeout: 5) { confirm.tap() }
-                _ = app.staticTexts["Cancelled"].waitForExistence(timeout: 10)
-            }
-            backToDownloads()
+        if app.buttons["Pause All"].exists {
+            tap(app.buttons["Pause All"])
+            // Pause All holds downloads; post-processing is not held and finishes on its own.
+            let busy = app.buttons.matching(NSPredicate(format: "label MATCHES %@",
+                "^[^,]+, (Downloading|Verifying|Repairing|Extracting),.*")).firstMatch
+            XCTAssertTrue(busy.waitForNonExistence(timeout: 30), "the queue never settled")
         }
+        // From the row's swipe action, not the job screen: no push and pop per job.
+        for _ in 0..<8 {
+            let row = queueRows.firstMatch
+            guard row.exists else { break }
+            let name = row.label.components(separatedBy: ", ")[0]
+            swipe(name, "Cancel")
+            tap(app.sheets.buttons["Cancel Download"])
+            XCTAssertTrue(queueRow(name).waitForNonExistence(timeout: 10), "\(name) stayed in the queue")
+        }
+        XCTAssertFalse(queueRows.firstMatch.exists, "the queue was not drained")
     }
 }

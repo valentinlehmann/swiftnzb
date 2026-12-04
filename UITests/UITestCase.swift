@@ -35,9 +35,14 @@ class UITestCase: XCTestCase {
     /// Back to the Downloads list. A tap that lands while the toolbar is still changing (after Done,
     /// or a push) is dropped, so it retries until the Settings gear is there.
     func backToDownloads() {
+        let settings = app.buttons["Settings"].firstMatch
         let back = app.buttons.matching(identifier: "BackButton").firstMatch
-        for _ in 0..<4 where !app.buttons["Settings"].firstMatch.waitForExistence(timeout: 1) && back.exists { tap(back) }
-        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 5))
+        for _ in 0..<4 {
+            if settings.exists { break }
+            if back.exists { tap(back) }
+            _ = settings.waitForExistence(timeout: 1)
+        }
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
     }
 
     /// Back to Downloads: closes the Settings sheet if it is up.
@@ -96,13 +101,17 @@ class UITestCase: XCTestCase {
         XCTAssertTrue(app.staticTexts["Cancelled"].waitForExistence(timeout: 10))
     }
 
-    /// Also gives the element a moment to become hittable: a tap that lands while a sheet is still
-    /// dismissing or a push is still animating is silently dropped. Not a hard requirement, because a
-    /// field under the keyboard is never hittable until tap() scrolls it into view.
+    /// Also gives an element that is not hittable yet a moment: a tap that lands while a sheet is
+    /// still dismissing or a push is still animating is silently dropped. Not a hard requirement,
+    /// because a field under the keyboard is never hittable until tap() scrolls it into view. Asked
+    /// first, because the expectation never fulfils early: it cost every tap its full 2 s. Existence
+    /// likewise: `waitForExistence` first looks after a second, even for an element already there.
     func tap(_ element: XCUIElement, timeout: TimeInterval = 10) {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(element)")
-        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element)
-        _ = XCTWaiter.wait(for: [hittable], timeout: 2)
+        XCTAssertTrue(element.exists || element.waitForExistence(timeout: timeout), "\(element)")
+        if !element.isHittable {
+            let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element)
+            _ = XCTWaiter.wait(for: [hittable], timeout: 2)
+        }
         element.tap()
         taps += 1
     }
