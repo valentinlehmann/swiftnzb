@@ -13,12 +13,7 @@
 
 import XCTest
 
-final class SwiftNZBUITests: XCTestCase {
-    private let app = XCUIApplication()
-    private var taps = 0
-
-    private var env: [String: String] { ProcessInfo.processInfo.environment }
-
+final class SwiftNZBUITests: UITestCase {
     override func setUp() {
         continueAfterFailure = false
         // One launch for the whole run: relaunching per test cost seconds and tested nothing extra.
@@ -26,7 +21,7 @@ final class SwiftNZBUITests: XCTestCase {
         // The tests build on each other and run in name order; this only makes sure
         // a server exists whichever one runs first.
         // The welcome state, not just any "Add Server": Settings › Servers has one too.
-        if app.staticTexts["Welcome to SwiftNZB"].waitForExistence(timeout: 3) { addServer() }
+        if app.staticTexts["Welcome to SwiftNZB"].waitForExistence(timeout: 3) { onboard() }
         closeSettings()
         // On a compact screen the previous test may have left a job pushed over the list.
         let back = app.buttons.matching(identifier: "BackButton").firstMatch
@@ -68,8 +63,6 @@ final class SwiftNZBUITests: XCTestCase {
         importNZB("slow")
         importNZB("multi")
         importNZB("small")   // a different name, so a reorder is visible in the row labels
-        // Pause after importing: XCUIApplication.open(_:) relaunches the app, and the queue's
-        // paused state lives in memory, so a pause made before an import would not survive it.
         tap(app.buttons["Pause All"])
         XCTAssertTrue(app.buttons["Resume All"].waitForExistence(timeout: 10))
         let queued = { self.app.buttons.matching(NSPredicate(format: "label CONTAINS ', Queued,'"))
@@ -221,8 +214,7 @@ final class SwiftNZBUITests: XCTestCase {
     /// Resume All, and that resumes it (it used to start only queued jobs, so both did nothing).
     func testDBPauseOneThenResumeAll() {
         importNZB("slow")
-        let row = app.buttons.matching(NSCompoundPredicate(notPredicateWithSubpredicate: finishedPredicate("slow")))
-            .matching(NSPredicate(format: "label BEGINSWITH 'slow, '")).firstMatch
+        let row = queueRow("slow")
         tap(row)
         tap(app.buttons["Pause"])
         XCTAssertTrue(app.staticTexts["Paused"].waitForExistence(timeout: 15))
@@ -253,8 +245,7 @@ final class SwiftNZBUITests: XCTestCase {
     func testESearchFiltersTheQueue() {
         importNZB("slow")
         tap(app.buttons["Pause All"])
-        let queued = app.buttons.matching(NSCompoundPredicate(notPredicateWithSubpredicate: finishedPredicate("slow")))
-            .matching(NSPredicate(format: "label BEGINSWITH 'slow, '")).firstMatch
+        let queued = queueRow("slow")
         XCTAssertTrue(queued.waitForExistence(timeout: 10))
         let field = app.searchFields.firstMatch
         // iPhone Duo's outer display folds search into a side-bar button; elsewhere the field may
@@ -362,24 +353,9 @@ final class SwiftNZBUITests: XCTestCase {
 
     // MARK: - Steps
 
-    private func addServer() {
+    private func onboard() {
         snapshot("onboarding")
-        task("add a server") {
-            tap(app.buttons["Add Server"])
-            type("Name", "Fake")
-            type("Host", "127.0.0.1")
-            tap(app.switches["Use SSL"].switches.firstMatch)
-            // Number pads before the last text field: they have no Return key, and on iPhone Duo's
-            // outer display an open keyboard leaves no room for Save. Return in Password closes it.
-            type("Port", env["FAKE_NNTP_PORT"] ?? "1119", replacing: true)
-            type("Max Connections", "4", replacing: true)
-            type("Username", "test")
-            type("Password", "test\n", secure: true)
-            snapshot("add-server")
-            tap(app.buttons["Save"])
-            // Downloads is there behind the sheet too; the sheet closing is what says it saved.
-            XCTAssertTrue(app.buttons["Save"].waitForNonExistence(timeout: 20))
-        }
+        task("add a server") { addServer { snapshot("add-server") } }
     }
 
     /// Leaves the Settings sheet on its list, so the next test starts there (on iPhone Duo's outer
@@ -392,14 +368,6 @@ final class SwiftNZBUITests: XCTestCase {
         }
     }
 
-    /// Back to the Downloads list. A tap that lands while the toolbar is still changing (after Done,
-    /// or a push) is dropped, so it retries until the Settings gear is there.
-    private func backToDownloads() {
-        let back = app.buttons.matching(identifier: "BackButton").firstMatch
-        for _ in 0..<4 where !app.buttons["Settings"].firstMatch.waitForExistence(timeout: 1) && back.exists { tap(back) }
-        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 5))
-    }
-
     /// Pushes every finished download, from the Show All row under Finished.
     private func openFinished() {
         let showAll = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show All'")).firstMatch
@@ -409,48 +377,10 @@ final class SwiftNZBUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Finished"].waitForExistence(timeout: 5))
     }
 
-    /// Back to Downloads: closes the Settings sheet if it is up.
-    private func closeSettings() {
-        let close = app.buttons["Close"]
-        guard close.waitForExistence(timeout: 1) else { return }
-        tap(close)
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
-    }
-
-    /// Opens a fixture NZB the way Files would and confirms the add sheet. A long run spends the free
-    /// tier's 10 downloads; when the import meets the paywall instead, the free count is reset from
-    /// the DEBUG Entitlement screen and the import tried again.
-    private func importNZB(_ name: String) {
-        let dir = env["FIXTURES"] ?? "/tmp/swiftnzb-uitest"
-        let url = URL(fileURLWithPath: "\(dir)/\(name).nzb")
-        app.open(url)
-        if !app.buttons["Add"].waitForExistence(timeout: 5) {
-            if app.buttons["Close"].exists { app.buttons["Close"].tap() }   // the limit-reached paywall
-            app.buttons["Settings"].firstMatch.tap()
-            app.buttons.matching(NSPredicate(format: "label CONTAINS 'Entitlement'")).firstMatch.tap()
-            XCTAssertTrue(app.buttons["Reset Free Downloads"].waitForExistence(timeout: 5))
-            app.buttons["Reset Free Downloads"].tap()
-            app.buttons.matching(identifier: "BackButton").firstMatch.tap()   // Close sits on the Settings list
-            XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
-            app.buttons["Close"].tap()
-            app.open(url)
-        }
-        tap(app.buttons["Add"])
-    }
-
     /// SwiftUI folds a row's texts into one button label ("small, Queued, …"), so a row is found by
     /// its leading name — exactly, so "small" does not also match "small-2".
     private func jobRow(_ name: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch
-    }
-
-    /// A finished or failed row reads "small, 1 file, · …"; a queue row has no file count.
-    private func finishedPredicate(_ name: String) -> NSPredicate {
-        NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS ' file'", "\(name), ")
-    }
-
-    private func finishedRow(_ name: String) -> XCUIElement {
-        app.buttons.matching(finishedPredicate(name)).firstMatch
     }
 
     private func button(containing text: String) -> XCUIElement {
@@ -461,8 +391,7 @@ final class SwiftNZBUITests: XCTestCase {
     private func cancelQueue() {
         // Cancel while still paused: a running row's label changes with every progress tick, and
         // XCTest loses an element whose label changed between finding and tapping it.
-        let row = app.buttons.matching(NSCompoundPredicate(notPredicateWithSubpredicate: finishedPredicate("slow")))
-            .matching(NSPredicate(format: "label BEGINSWITH 'slow, '")).firstMatch   // not a cancelled one
+        let row = queueRow("slow")   // not a cancelled one
         tap(row)
         if !app.buttons["Cancel Download"].waitForExistence(timeout: 5) { tap(row) }
         cancelOpenJob()
@@ -470,36 +399,6 @@ final class SwiftNZBUITests: XCTestCase {
         let back = app.buttons.matching(identifier: "BackButton").firstMatch
         if !app.buttons["Settings"].firstMatch.exists, back.exists { tap(back) }
         if app.buttons["Resume All"].exists { tap(app.buttons["Resume All"]) }
-    }
-
-    /// Cancel Download on the job screen, then the same-named button in the confirmation dialog
-    /// (presented as a sheet, or as a popover holding one).
-    private func cancelOpenJob() {
-        tap(app.buttons["Cancel Download"])
-        tap(app.sheets.buttons["Cancel Download"])
-        XCTAssertTrue(app.staticTexts["Cancelled"].waitForExistence(timeout: 10))
-    }
-
-    /// Also gives the element a moment to become hittable: a tap that lands while a sheet is still
-    /// dismissing or a push is still animating is silently dropped. Not a hard requirement, because a
-    /// field under the keyboard is never hittable until tap() scrolls it into view.
-    private func tap(_ element: XCUIElement, timeout: TimeInterval = 10) {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(element)")
-        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element)
-        _ = XCTWaiter.wait(for: [hittable], timeout: 2)
-        element.tap()
-        taps += 1
-    }
-
-    private func type(_ field: String, _ text: String, secure: Bool = false, replacing: Bool = false) {
-        let element = secure ? app.secureTextFields[field] : app.textFields[field]
-        tap(element)
-        // In an iPad form sheet the tap that scrolls a field into view does not focus it.
-        if element.value(forKey: "hasKeyboardFocus") as? Bool == false { element.tap() }
-        // Select All, so the text replaces the value wherever the tap left the caret: in a right-aligned
-        // field that is often before the value, where deleting backwards removes nothing ("420").
-        if replacing { element.typeKey("a", modifierFlags: .command) }
-        element.typeText(text)
     }
 
     private var device: String {

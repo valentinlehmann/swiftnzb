@@ -26,33 +26,30 @@ def simctl(*args, check=True):
     return subprocess.run(["xcrun", "simctl", *args], capture_output=True, text=True, check=check).stdout
 
 
-def test_simulators(names):
-    """A freshly erased "<name> (UI Tests)" clone of each named model, created on first use."""
+def test_simulator(name):
+    """A freshly erased "<name> (UI Tests)" clone of the named model, created on first use."""
     devices = [dict(d, runtime=r) for r, ds in json.loads(simctl("list", "devices", "available", "-j"))
                ["devices"].items() for d in ds]
     by_name = {d["name"]: d for d in devices}
-    udids = []
-    for name in names:
-        model = by_name.get(name) or sys.exit(f"no simulator named {name!r}; available: {sorted(by_name)}")
-        test = by_name.get(f"{name} (UI Tests)")
-        udid = test["udid"] if test else simctl(
-            "create", f"{name} (UI Tests)", model["deviceTypeIdentifier"], model["runtime"]).strip()
-        simctl("shutdown", udid, check=False)
-        simctl("erase", udid)
-        simctl("bootstatus", udid, "-b")   # boots, and waits until the system is up to take defaults
-        # A fresh device greets the first keyboard with a "slide to type" introduction and offers
-        # AutoFill on password fields; either keeps the app from idling and stalls every query.
-        for domain, key in [("com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction"),
-                            ("com.apple.keyboard.preferences", "DidShowGestureKeyboardIntroduction")]:
-            simctl("spawn", udid, "defaults", "write", domain, key, "-bool", "YES")
-        # Reduce Motion: XCUITest waits up to a minute per step for animations to settle, and on
-        # iPad that wait sometimes never ends.
-        simctl("spawn", udid, "defaults", "write", "com.apple.Accessibility", "ReduceMotionEnabled", "-bool", "YES")
-        for domain, key in [("com.apple.keyboard.preferences", "KeyboardPrediction"),
-                            ("com.apple.WebUI", "AutoFillPasswords")]:
-            simctl("spawn", udid, "defaults", "write", domain, key, "-bool", "NO")
-        udids.append(udid)
-    return udids
+    model = by_name.get(name) or sys.exit(f"no simulator named {name!r}; available: {sorted(by_name)}")
+    test = by_name.get(f"{name} (UI Tests)")
+    udid = test["udid"] if test else simctl(
+        "create", f"{name} (UI Tests)", model["deviceTypeIdentifier"], model["runtime"]).strip()
+    simctl("shutdown", udid, check=False)
+    simctl("erase", udid)
+    simctl("bootstatus", udid, "-b")   # boots, and waits until the system is up to take defaults
+    # A fresh device greets the first keyboard with a "slide to type" introduction and offers
+    # AutoFill on password fields; either keeps the app from idling and stalls every query.
+    for domain, key in [("com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction"),
+                        ("com.apple.keyboard.preferences", "DidShowGestureKeyboardIntroduction")]:
+        simctl("spawn", udid, "defaults", "write", domain, key, "-bool", "YES")
+    # Reduce Motion: XCUITest waits up to a minute per step for animations to settle, and on
+    # iPad that wait sometimes never ends.
+    simctl("spawn", udid, "defaults", "write", "com.apple.Accessibility", "ReduceMotionEnabled", "-bool", "YES")
+    for domain, key in [("com.apple.keyboard.preferences", "KeyboardPrediction"),
+                        ("com.apple.WebUI", "AutoFillPasswords")]:
+        simctl("spawn", udid, "defaults", "write", domain, key, "-bool", "NO")
+    return udid
 
 
 def main():
@@ -82,7 +79,7 @@ def main():
         # One simulator at a time: parallel destinations compete for the machine and flake.
         for name in names:
             for filters in passes:
-                [udid] = test_simulators([name])   # erased afresh for every pass
+                udid = test_simulator(name)   # erased afresh for every pass
                 tag = f"{name}{filters[0].replace('/', '-')}" if len(passes) > 1 else name
                 cmd = ["xcodebuild", "test", "-project", "SwiftNZB.xcodeproj", "-scheme", "SwiftNZB",
                        "-derivedDataPath", os.path.join(ROOT, ".build", "uitests-dd"),
@@ -99,8 +96,7 @@ def main():
 
     with open(os.path.join(out, "xcodebuild.log")) as log:
         for line in log:
-            # Serial runs print "Test Case", parallel ones "Test case ... on '<device>'".
-            if line.startswith(("Test Case", "Test case", "Testing failed on", "** ", "=== ")) or ": error:" in line:
+            if line.startswith(("Test Case", "Testing failed on", "** ", "=== ")) or ": error:" in line:
                 print(line.rstrip())
     rows = [json.loads(line) for path in glob.glob(os.path.join(out, "metrics-*.jsonl"))
             for line in open(path) if line.strip()]
