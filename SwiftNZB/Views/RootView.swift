@@ -51,6 +51,9 @@ struct RootView: View {
         .sheet(isPresented: $importer.isPresentingConfirm) {
             if let job = importer.pendingJob {
                 ImportConfirmView(job: job)
+                    // A second NZB opened while the sheet is up replaces the job: fresh state for it,
+                    // or the sheet kept the first one's name and file picks and Add did nothing.
+                    .id(job.id)
                     .presentationSizing(.form)
             }
         }
