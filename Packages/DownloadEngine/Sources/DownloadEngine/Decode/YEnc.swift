@@ -106,7 +106,9 @@ public enum YEncDecoder {
         let declared = pcrc ?? (header.isMultipart ? nil : fileCRC)
         let matches = declared.map { $0 == computed }
 
-        let fileOffset = (header.partBegin.map { $0 - 1 }) ?? 0
+        // Untrusted: begin=Int.min used to overflow `begin - 1` and crash the app. Anything below 1
+        // means the start of the file.
+        let fileOffset = header.partBegin.map { $0 > 0 ? $0 - 1 : 0 } ?? 0
 
         return YEncDecodedSegment(
             data: outData,
