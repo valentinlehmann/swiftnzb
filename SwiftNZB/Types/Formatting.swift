@@ -9,9 +9,10 @@
 import Foundation
 
 enum Format {
-    /// e.g. "1.2 GB". Uses the binary/file convention Usenet users expect.
+    /// e.g. "1.2 GB". Uses the binary/file convention Usenet users expect; "0 kB" rather than
+    /// the formatter's spelled-out "Zero kB".
     static func bytes(_ count: Int) -> String {
-        Int64(max(0, count)).formatted(.byteCount(style: .file))
+        Int64(max(0, count)).formatted(.byteCount(style: .file, spellsOutZero: false))
     }
 
     /// e.g. "4.5 MB/s".
@@ -19,9 +20,9 @@ enum Format {
         "\(bytes(bytesPerSecond))/s"
     }
 
-    /// e.g. "42%".
+    /// e.g. "42%" ("42 %" in German): the locale decides the spacing.
     static func percent(_ fraction: Double) -> String {
-        "\(Int((min(1, max(0, fraction)) * 100).rounded()))%"
+        min(1, max(0, fraction)).formatted(.percent.precision(.fractionLength(0)))
     }
 
     /// Coarse human ETA from a remaining byte count and current rate. nil if rate is ~0.
@@ -31,15 +32,10 @@ enum Format {
         return duration(seconds)
     }
 
-    /// e.g. "3m 20s", "1h 4m", "12s".
+    /// e.g. "3m 20s", "1h 4m", "12s", in the locale's own units.
     static func duration(_ seconds: Double) -> String {
-        let total = Int(seconds.rounded())
-        let h = total / 3600
-        let m = (total % 3600) / 60
-        let s = total % 60
-        if h > 0 { return "\(h)h \(m)m" }
-        if m > 0 { return "\(m)m \(s)s" }
-        return "\(s)s"
+        Duration.seconds(Int(seconds.rounded()))
+            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2))
     }
 
     /// Deadline date from now for a remaining byte count and rate — feeds the Live Activity's

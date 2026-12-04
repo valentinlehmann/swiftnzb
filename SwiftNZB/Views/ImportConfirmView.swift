@@ -67,7 +67,7 @@ struct ImportConfirmView: View {
                     Text("Extraction needs extra room on top of the download size.")
                 }
 
-                Section("Server") {
+                Section {
                     Picker("Server", selection: $serverID) {
                         Text("Default").tag(UUID?.none)
                         ForEach(servers.accounts) { account in
@@ -84,14 +84,14 @@ struct ImportConfirmView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
+                    Button("Add", systemImage: "checkmark", role: .confirm) {
                         ImportCoordinator.shared.confirm(name: name, serverID: serverID, selectedFileIDs: selected)
                         dismiss()
                     }
                     .disabled(selected.isEmpty)
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button("Cancel", systemImage: "xmark", role: .cancel) {
                         ImportCoordinator.shared.clear()
                         dismiss()
                     }
