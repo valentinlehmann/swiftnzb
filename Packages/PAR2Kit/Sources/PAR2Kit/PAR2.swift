@@ -80,7 +80,13 @@ public final class PAR2Job {
     /// outside the download folder during repair).
     private func fileURL(for name: String) -> URL {
         var component = (name as NSString).lastPathComponent
-        if component.isEmpty || component == "." || component == ".." { component = "recovered.bin" }
+        while component.hasPrefix(".") { component.removeFirst() }          // no ".", "..", hidden
+        while component.utf8.count > 200 { component.removeLast() }         // names max out at 255 bytes
+        // Never the engine's own files in the working directory: repair would rewrite them.
+        if component == "checkpoint.json" || component.lowercased().hasSuffix(".part") {
+            component = "recovered-" + component
+        }
+        if component.isEmpty { component = "recovered.bin" }
         return directory.appendingPathComponent(component)
     }
 
