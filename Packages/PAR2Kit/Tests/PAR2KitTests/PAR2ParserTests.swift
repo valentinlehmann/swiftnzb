@@ -21,6 +21,22 @@ struct PAR2ParserTests {
         #expect(job.verify().isComplete == true || job.verify().hasPar2 == false)
     }
 
+    /// A fake header every 64 bytes, each claiming to run to the end with a wrong MD5, made the
+    /// parser hash most of the file again for every header: quadratic, hours for a few MB.
+    @Test func fakeHeadersEveryFewBytesDoNotHashForever() {
+        let n = 2 * 1024 * 1024
+        var bytes = [UInt8](repeating: 0, count: n)
+        for i in stride(from: 0, to: n - 64, by: 64) {
+            bytes.replaceSubrange(i..<(i + 8), with: Array("PAR2\0PKT".utf8))
+            withUnsafeBytes(of: UInt64(n - i).littleEndian) { bytes.replaceSubrange((i + 8)..<(i + 16), with: $0) }
+        }
+        let url = write(bytes)
+        let start = ContinuousClock().now
+        let job = PAR2Job(par2URLs: [url], directory: url.deletingLastPathComponent())
+        #expect(!job.hasPar2)
+        #expect(ContinuousClock().now - start < .seconds(5))
+    }
+
     /// A packet whose declared length is UInt64.max must be rejected, not trap the Int conversion
     /// or overflow the offset arithmetic.
     @Test func absurdPacketLengthDoesNotCrash() {
