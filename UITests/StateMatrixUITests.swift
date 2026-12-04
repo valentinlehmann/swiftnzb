@@ -26,7 +26,7 @@ final class StateMatrixUITests: XCTestCase {
 
     // MARK: - Scenarios
 
-    /// Pause All, pause then Resume one queued row: that job is the one that should start. (Under
+    /// Pause All, pause then Resume one queued row: that job runs, and the rest stay held. (Under
     /// Pause All a queued row offers only Pause, so it has to be paused before it can be resumed.)
     func testAPauseAllThenResumeOneStartsThatOne() {
         importNZB("slow"); importNZB("multi"); importNZB("small")
@@ -36,12 +36,10 @@ final class StateMatrixUITests: XCTestCase {
         swipe("small", "Pause")
         XCTAssertTrue(row("small", "Paused").waitForExistence(timeout: 5))
         swipe("small", "Resume")
-        XCTAssertTrue(finishedRow("small").waitForExistence(timeout: 30))
-        XCTAssertTrue(finishedRow("multi").waitForExistence(timeout: 30))
-        // Finished lists newest first: if small ran first, multi sits above it.
-        let finished = app.buttons.matching(NSPredicate(format: "label CONTAINS ' file'")).allElementsBoundByIndex
-            .map { $0.label.components(separatedBy: ", ")[0] }.filter { $0 == "small" || $0 == "multi" }
-        XCTAssertEqual(finished, ["multi", "small"], "resumed small, but multi ran first")
+        // small is the one that runs: its queue row goes, multi's stays Queued behind the hold.
+        XCTAssertTrue(queueRow("small").waitForNonExistence(timeout: 30), "resumed small never ran")
+        XCTAssertTrue(row("multi", "Queued").exists, "resuming small lifted the hold on multi")
+        XCTAssertTrue(app.buttons["Resume All"].waitForExistence(timeout: 10))
     }
 
     /// Pause All, resume the paused job from its screen, Pause All again, pause a queued job by
@@ -133,7 +131,8 @@ final class StateMatrixUITests: XCTestCase {
         relaunch()
         XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 10))
         sleep(5)
-        XCTAssertFalse(finishedRow("multi").exists, "Pause All was lifted by the relaunch: multi downloaded")
+        // Its own queue row, not any finished "multi" an earlier test left behind.
+        XCTAssertTrue(row("multi", "Queued").exists, "Pause All was lifted by the relaunch: multi started")
         XCTAssertTrue(app.buttons["Resume All"].exists)
     }
 
@@ -265,9 +264,24 @@ final class StateMatrixUITests: XCTestCase {
         XCTAssertTrue(close.waitForNonExistence(timeout: 5))
     }
 
+    /// Opens a fixture NZB the way Files would and confirms the add sheet. A long run spends the free
+    /// tier's 10 downloads; when the import meets the paywall instead, the free count is reset from
+    /// the DEBUG Entitlement screen and the import tried again.
     private func importNZB(_ name: String) {
         let dir = env["FIXTURES"] ?? "/tmp/swiftnzb-uitest"
-        app.open(URL(fileURLWithPath: "\(dir)/\(name).nzb"))
+        let url = URL(fileURLWithPath: "\(dir)/\(name).nzb")
+        app.open(url)
+        if !app.buttons["Add"].waitForExistence(timeout: 5) {
+            if app.buttons["Close"].exists { app.buttons["Close"].tap() }   // the limit-reached paywall
+            app.buttons["Settings"].firstMatch.tap()
+            app.buttons.matching(NSPredicate(format: "label CONTAINS 'Entitlement'")).firstMatch.tap()
+            XCTAssertTrue(app.buttons["Reset Free Downloads"].waitForExistence(timeout: 5))
+            app.buttons["Reset Free Downloads"].tap()
+            app.buttons.matching(identifier: "BackButton").firstMatch.tap()   // Close sits on the Settings list
+            XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+            app.buttons["Close"].tap()
+            app.open(url)
+        }
         tap(app.buttons["Add"])
         XCTAssertTrue(app.buttons["Add"].waitForNonExistence(timeout: 5))
     }

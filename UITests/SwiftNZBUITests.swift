@@ -403,10 +403,24 @@ final class SwiftNZBUITests: XCTestCase {
         XCTAssertTrue(close.waitForNonExistence(timeout: 5))
     }
 
-    /// Opens a fixture NZB the way Files would and confirms the import sheet.
+    /// Opens a fixture NZB the way Files would and confirms the add sheet. A long run spends the free
+    /// tier's 10 downloads; when the import meets the paywall instead, the free count is reset from
+    /// the DEBUG Entitlement screen and the import tried again.
     private func importNZB(_ name: String) {
         let dir = env["FIXTURES"] ?? "/tmp/swiftnzb-uitest"
-        app.open(URL(fileURLWithPath: "\(dir)/\(name).nzb"))
+        let url = URL(fileURLWithPath: "\(dir)/\(name).nzb")
+        app.open(url)
+        if !app.buttons["Add"].waitForExistence(timeout: 5) {
+            if app.buttons["Close"].exists { app.buttons["Close"].tap() }   // the limit-reached paywall
+            app.buttons["Settings"].firstMatch.tap()
+            app.buttons.matching(NSPredicate(format: "label CONTAINS 'Entitlement'")).firstMatch.tap()
+            XCTAssertTrue(app.buttons["Reset Free Downloads"].waitForExistence(timeout: 5))
+            app.buttons["Reset Free Downloads"].tap()
+            app.buttons.matching(identifier: "BackButton").firstMatch.tap()   // Close sits on the Settings list
+            XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+            app.buttons["Close"].tap()
+            app.open(url)
+        }
         tap(app.buttons["Add"])
     }
 
