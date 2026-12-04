@@ -94,7 +94,7 @@ struct HistoryListView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This clears the list. The downloaded files stay where they are in the Files app.")
+            Text("Files stay in the Files app.")
         }
     }
 

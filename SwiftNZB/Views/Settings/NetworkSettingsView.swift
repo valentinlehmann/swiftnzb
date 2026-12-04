@@ -1,11 +1,15 @@
 //
-//  BandwidthSettingsView.swift
+//  NetworkSettingsView.swift
 //  SwiftNZB
+//
+//  How SwiftNZB uses the network: how many connections, how fast, and whether on cellular. One
+//  pane rather than Connections and Bandwidth apart: the first held a single stepper, and "how do
+//  I stop it using mobile data" is a network question either way.
 //
 
 import SwiftUI
 
-struct BandwidthSettingsView: View {
+struct NetworkSettingsView: View {
     @Bindable private var settingsStore = SettingsStore.shared
 
     private var speedLimitEnabled: Binding<Bool> {
@@ -25,6 +29,16 @@ struct BandwidthSettingsView: View {
     var body: some View {
         Form {
             Section {
+                Stepper(value: $settingsStore.settings.maxGlobalConnections, in: 1...100) {
+                    LabeledContent("Total Connections") {
+                        Text(verbatim: "\(settingsStore.settings.maxGlobalConnections)")
+                    }
+                }
+            } footer: {
+                Text("How many articles download at once. More is faster, up to what your Usenet plan allows. Each server's own limit still applies.")
+            }
+
+            Section {
                 Toggle("Limit Download Speed", isOn: speedLimitEnabled)
                 if settingsStore.settings.bandwidthCapKBps > 0 {
                     LabeledContent("Speed Limit") {
@@ -32,24 +46,22 @@ struct BandwidthSettingsView: View {
                             TextField("0", value: speedLimitMBps, format: .number)
                                 .keyboardType(.numberPad)
                                 .multilineTextAlignment(.trailing)
-                                .frame(maxWidth: 90)
+                                .fixedSize()   // sized by its digits, so large text does not clip
                             Text("MB/s").foregroundStyle(.secondary)
                         }
                     }
                 }
-            } header: {
-                Text("Speed Limit")
             } footer: {
-                Text("Caps the combined speed of every connection. Off means SwiftNZB downloads as fast as the server allows.")
+                Text("Caps the combined speed of all connections.")
             }
 
             Section {
                 Toggle("Pause on Cellular", isOn: $settingsStore.settings.pauseOnCellular)
             } footer: {
-                Text("Downloads pause on cellular and in Low Data Mode, then resume once you are back on Wi-Fi.")
+                Text("Downloads pause on cellular and in Low Data Mode, and resume on Wi-Fi.")
             }
         }
-        .navigationTitle("Bandwidth")
+        .navigationTitle("Network")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

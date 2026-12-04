@@ -78,7 +78,7 @@ final class DownloadManager {
                 // cancel it from. Park it in History, where Resume is a deliberate choice. The
                 // .part files stay, so resuming costs no re-download.
                 jobs[i].status = .failed
-                jobs[i].errorMessage = "SwiftNZB stopped unexpectedly while finishing this download. Resume to try again."
+                jobs[i].errorMessage = "SwiftNZB quit before this download finished. Tap Resume to try again."
             }
             jobs[i].currentStep = nil
         }
@@ -250,7 +250,7 @@ final class DownloadManager {
         guard let server = server(for: next) else {
             updateJob(next.id) {
                 $0.status = .failed
-                $0.errorMessage = "No Usenet server yet. Add one in Settings."
+                $0.errorMessage = "Add a server in Settings to start downloading."
             }
             save()
             return
@@ -489,7 +489,7 @@ final class DownloadManager {
                     case .notNeeded: break
                     }
                 } else if !verify.isRepairable {
-                    notes.append("Some files are damaged and the post didn't include enough PAR2 data to rebuild them.")
+                    notes.append("Some files are damaged and can't be repaired.")
                 }
             }
         }
@@ -506,7 +506,7 @@ final class DownloadManager {
             switch outcome {
             case .extracted(let n): didExtract = n > 0
             case .passwordRequired:
-                notes.append("This archive needs a password and the NZB didn't include one.")
+                notes.append("This archive needs a password.")
             case .failed(let reason): notes.append("Extraction failed: \(reason)")
             case .noArchives: break
             }
@@ -584,8 +584,8 @@ final class DownloadManager {
     private static func extractionNote(for outcome: ArchiveExtractor.Outcome) -> String? {
         switch outcome {
         case .extracted(let count): return count > 0 ? nil : "The archive contained no files."
-        case .noArchives: return "No RAR archives left in the completed folder."
-        case .passwordRequired: return "This archive needs a password and the NZB didn't include one."
+        case .noArchives: return "No archives to extract."
+        case .passwordRequired: return "This archive needs a password."
         case .failed(let reason): return "Extraction failed: \(reason)"
         }
     }

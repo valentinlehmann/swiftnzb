@@ -20,7 +20,7 @@ enum PostProcessingStep: String, Codable, CaseIterable, Sendable {
         case .verify: return "Verifying"
         case .repair: return "Repairing"
         case .extract: return "Extracting"
-        case .cleanup: return "Cleaning up"
+        case .cleanup: return "Cleaning Up"
         }
     }
 
