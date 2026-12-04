@@ -4,15 +4,12 @@
 //
 //  Queue state combinations nobody had tried: pause/resume/cancel one job from its screen or a row
 //  swipe, mixed with Pause All / Resume All, reorder, import and relaunch. Each test starts from an
-//  empty queue and a fresh launch (the Pause All hold lives in memory), so they run in any order.
+//  empty queue, so they run in any order.
 //
 
 import XCTest
 
-final class StateMatrixUITests: XCTestCase {
-    private let app = XCUIApplication()
-    private var env: [String: String] { ProcessInfo.processInfo.environment }
-
+final class StateMatrixUITests: UITestCase {
     override func setUp() {
         continueAfterFailure = false
         if app.state != .runningForeground { app.launch() }
@@ -20,8 +17,7 @@ final class StateMatrixUITests: XCTestCase {
         if app.staticTexts["Welcome to SwiftNZB"].waitForExistence(timeout: 3) { addServer() }
         closeSettings()
         backToDownloads()
-        drainQueue()
-        relaunch()   // clears an in-memory Pause All left by the drain or the last test
+        drainQueue()   // the next import lifts a Pause All the drain leaves on an empty queue
     }
 
     // MARK: - Scenarios
@@ -100,7 +96,7 @@ final class StateMatrixUITests: XCTestCase {
         last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 1, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
         tap(app.buttons["Done"])
-        let order = app.buttons.matching(queuePredicate).allElementsBoundByIndex.map { $0.label.components(separatedBy: ", ")[0] }
+        let order = queueRows.allElementsBoundByIndex.map { $0.label.components(separatedBy: ", ")[0] }
         XCTAssertEqual(order, ["small", "slow", "multi"])
         tap(app.buttons["Resume All"])
         XCTAssertTrue(finishedRow("small").waitForExistence(timeout: 30))
@@ -162,6 +158,24 @@ final class StateMatrixUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Pause All"].exists)
     }
 
+    /// Under Pause All, resume a job while another (resumed by hand) runs: it starts once the
+    /// running one ends. It used to stay Queued, because only the tap itself could start it.
+    func testLResumeWhileAnotherRunsUnderHold() {
+        importNZB("slow"); importNZB("small")
+        tap(app.buttons["Pause All"])
+        XCTAssertTrue(row("slow", "Paused").waitForExistence(timeout: 15))
+        swipe("slow", "Resume")
+        XCTAssertTrue(row("slow", "Downloading").waitForExistence(timeout: 15))
+        swipe("small", "Pause")
+        XCTAssertTrue(row("small", "Paused").waitForExistence(timeout: 5))
+        swipe("small", "Resume")
+        XCTAssertTrue(row("small", "Queued").waitForExistence(timeout: 5))
+        tap(queueRow("slow"))
+        cancelOpenJob()
+        backToDownloads()
+        XCTAssertTrue(finishedRow("small").waitForExistence(timeout: 30), "resumed small never ran")
+    }
+
     /// Delete a finished job while another downloads, and open Settings mid-download: the running
     /// job and the toolbar are untouched.
     func testKDeleteFinishedAndSettingsWhileRunning() {
@@ -188,22 +202,9 @@ final class StateMatrixUITests: XCTestCase {
 
     // MARK: - Helpers
 
-    private let queuePredicate = NSPredicate(format: "label MATCHES %@",
-        "^[^,]+, (Queued|Paused|Downloading|Verifying|Repairing|Extracting),.*")
-
-    private func queueRow(_ name: String) -> XCUIElement {
-        app.buttons.matching(queuePredicate).matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch
-    }
-
     private func row(_ name: String, _ status: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), \(status),")).firstMatch
     }
-
-    private func finishedPredicate(_ name: String) -> NSPredicate {
-        NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS ' file'", "\(name), ")
-    }
-
-    private func finishedRow(_ name: String) -> XCUIElement { app.buttons.matching(finishedPredicate(name)).firstMatch }
 
     /// A row's trailing swipe action: Pause, Resume or Cancel.
     private func swipe(_ name: String, _ action: String) {
@@ -223,7 +224,7 @@ final class StateMatrixUITests: XCTestCase {
 
     /// Cancels every job still in the queue (after holding it, so no row changes under a tap).
     private func drainQueue() {
-        let rows = app.buttons.matching(queuePredicate)
+        let rows = queueRows
         for _ in 0..<8 {
             guard rows.firstMatch.waitForExistence(timeout: 2) else { return }
             if app.buttons["Pause All"].exists { app.buttons["Pause All"].tap(); sleep(3) }
@@ -236,74 +237,5 @@ final class StateMatrixUITests: XCTestCase {
             }
             backToDownloads()
         }
-    }
-
-    private func addServer() {
-        tap(app.buttons["Add Server"])
-        type("Name", "Fake")
-        type("Host", "127.0.0.1")
-        tap(app.switches["Use SSL"].switches.firstMatch)
-        type("Port", env["FAKE_NNTP_PORT"] ?? "1119", replacing: true)
-        type("Max Connections", "4", replacing: true)
-        type("Username", "test")
-        type("Password", "test\n", secure: true)
-        tap(app.buttons["Save"])
-        XCTAssertTrue(app.buttons["Save"].waitForNonExistence(timeout: 20))
-    }
-
-    private func backToDownloads() {
-        let back = app.buttons.matching(identifier: "BackButton").firstMatch
-        for _ in 0..<4 where !app.buttons["Settings"].firstMatch.waitForExistence(timeout: 1) && back.exists { tap(back) }
-        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 5))
-    }
-
-    private func closeSettings() {
-        let close = app.buttons["Close"]
-        guard close.waitForExistence(timeout: 1) else { return }
-        tap(close)
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
-    }
-
-    /// Opens a fixture NZB the way Files would and confirms the add sheet. A long run spends the free
-    /// tier's 10 downloads; when the import meets the paywall instead, the free count is reset from
-    /// the DEBUG Entitlement screen and the import tried again.
-    private func importNZB(_ name: String) {
-        let dir = env["FIXTURES"] ?? "/tmp/swiftnzb-uitest"
-        let url = URL(fileURLWithPath: "\(dir)/\(name).nzb")
-        app.open(url)
-        if !app.buttons["Add"].waitForExistence(timeout: 5) {
-            if app.buttons["Close"].exists { app.buttons["Close"].tap() }   // the limit-reached paywall
-            app.buttons["Settings"].firstMatch.tap()
-            app.buttons.matching(NSPredicate(format: "label CONTAINS 'Entitlement'")).firstMatch.tap()
-            XCTAssertTrue(app.buttons["Reset Free Downloads"].waitForExistence(timeout: 5))
-            app.buttons["Reset Free Downloads"].tap()
-            app.buttons.matching(identifier: "BackButton").firstMatch.tap()   // Close sits on the Settings list
-            XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
-            app.buttons["Close"].tap()
-            app.open(url)
-        }
-        tap(app.buttons["Add"])
-        XCTAssertTrue(app.buttons["Add"].waitForNonExistence(timeout: 5))
-    }
-
-    private func cancelOpenJob() {
-        tap(app.buttons["Cancel Download"])
-        tap(app.sheets.buttons["Cancel Download"])
-        XCTAssertTrue(app.staticTexts["Cancelled"].waitForExistence(timeout: 10))
-    }
-
-    private func tap(_ element: XCUIElement, timeout: TimeInterval = 10) {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(element)")
-        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element)
-        _ = XCTWaiter.wait(for: [hittable], timeout: 2)
-        element.tap()
-    }
-
-    private func type(_ field: String, _ text: String, secure: Bool = false, replacing: Bool = false) {
-        let element = secure ? app.secureTextFields[field] : app.textFields[field]
-        tap(element)
-        if element.value(forKey: "hasKeyboardFocus") as? Bool == false { element.tap() }
-        if replacing { element.typeKey("a", modifierFlags: .command) }
-        element.typeText(text)
     }
 }
