@@ -14,6 +14,9 @@ struct SafetyTests {
         #expect(FileAssembler.sanitized("/absolute/path.rar") == "path.rar")
         // 150 Cyrillic letters are 300 bytes; the filesystem allows 255.
         #expect(FileAssembler.sanitized(String(repeating: "ж", count: 150)).utf8.count == 200)
+        // Cut from the middle, so a long RAR set keeps its volume numbers (PAR2Kit pins the same name).
+        #expect(FileAssembler.sanitized(String(repeating: "あ", count: 80) + ".part02.rar")
+                == String(repeating: "あ", count: 63) + ".part02.rar")
     }
 
     @Test func sanitizeStripsIllegalCharactersAndLeadingDots() {

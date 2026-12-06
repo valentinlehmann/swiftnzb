@@ -216,7 +216,7 @@ actor NNTPConnection {
             switch NNTP.processBodyLine(raw) {
             case .terminator: return lines
             case .content(let content):
-                total += content.count
+                total += content.count + 2       // the CRLF too, or endless empty lines never trip it
                 guard total <= Self.maxBodyBytes else { throw NNTPError.protocolError("article too large") }
                 lines.append(content)
             }
