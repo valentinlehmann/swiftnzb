@@ -109,7 +109,13 @@ struct JobDetailView: View {
                         Text(completedAt.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
-                Button { if let folder = completedFolder(job) { showInFiles(folder) } } label: {
+                // Nothing happens if the system declines it; the per-file ShareLink rows stay the
+                // reliable way out.
+                Button {
+                    if let folder = completedFolder(job), let url = FileLocationService.shared.filesAppURL(for: folder) {
+                        openURL(url)
+                    }
+                } label: {
                     Label("Show in Files", systemImage: "folder")
                 }
             } else {
@@ -236,14 +242,6 @@ struct JobDetailView: View {
     private func completedFolder(_ job: DownloadJob) -> URL? {
         guard job.status == .completed else { return nil }
         return FileLocationService.shared.outputFolder(for: job, mode: SettingsStore.shared.settings.folderMode)
-    }
-
-    /// Open the download's folder in the Files app. `shareddocuments:` is the scheme Files
-    /// answers to for a path inside a sharing-enabled app container, which is where completed
-    /// downloads live (`UIFileSharingEnabled`). Nothing happens if the system declines it, so the
-    /// per-file ShareLink rows below stay the reliable way out.
-    private func showInFiles(_ folder: URL) {
-        if let url = FileLocationService.shared.filesAppURL(for: folder) { openURL(url) }
     }
 
     private func canExtractAgain(_ job: DownloadJob) -> Bool {
