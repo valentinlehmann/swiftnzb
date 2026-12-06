@@ -161,7 +161,9 @@ SwiftNZBWidgets/             Live Activity (WidgetKit)
   sockets). It is driven by `activeJobID`'s `didSet` — don't set `activeJobID` behind its back.
 - A finished job's folder comes from `FileLocationService.outputFolder(for:mode:)` (the folder
   recorded at completion), never `completedDirectory(for:mode:)` (today's setting). In the flat
-  layout every job shares `complete/`, so nothing may extract or delete there on one job's behalf.
+  layout every job shares `complete/`, so what is listed, extracted from or deleted there on one
+  job's behalf is limited to that job's own names (`DownloadJob.outputNames`, else its `files`).
+  Extraction still writes into the shared folder, where a same-named file can be replaced.
 - Dropping a job from history must go through `DownloadManager.forget(where:)`: a failed job keeps
   its partial `.part` files for resume, so removing the record without the working directory
   strands those bytes where no screen can reach them.
