@@ -10,10 +10,11 @@ struct JobDetailView: View {
     @Environment(\.openURL) private var openURL
     @State private var manager = DownloadManager.shared
     @State private var confirmingCancel = false
-    @State private var isExtracting = false
     @State private var askingForPassword = false
     @State private var passwordInput = ""
     @State private var expandedGroups: Set<FileKind> = []
+    /// nil until the first listing arrives, so an unread folder does not show as empty.
+    @State private var outputFiles: [OutputFile]?
 
     private var job: DownloadJob? { manager.jobs.first { $0.id == jobID } }
 
@@ -41,6 +42,18 @@ struct JobDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationSubtitle(job.status.title)
             .toolbar { actions(job) }
+            // Read once per folder (and again after Extract Again), off the main thread: body runs
+            // on every progress tick of whatever else is downloading.
+            .task(id: "\(completedFolder(job)?.path ?? "")|\(manager.extractingJobIDs.contains(job.id))") {
+                guard let folder = completedFolder(job) else { return }
+                // The flat layout's shared folder holds every job's output: list only this job's.
+                let only = folder == FileLocationService.shared.completeFolder
+                    ? Set(job.outputNames ?? job.files.map(\.filename)) : nil
+                let files = await Task.detached { OutputFile.list(in: folder, only: only) }.value
+                // A listing for a job no longer on screen must not land on the one that is.
+                guard !Task.isCancelled else { return }
+                outputFiles = files
+            }
             // On the List, not the toolbar button: when space runs short the system moves the
             // button into the overflow menu, and a dialog hung off a menu item never presents.
             .confirmationDialog("Cancel this download?", isPresented: $confirmingCancel, titleVisibility: .visible) {
@@ -96,7 +109,7 @@ struct JobDetailView: View {
                         Text(completedAt.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
-                Button { showInFiles(outputFolder(job)) } label: {
+                Button { if let folder = completedFolder(job) { showInFiles(folder) } } label: {
                     Label("Show in Files", systemImage: "folder")
                 }
             } else {
@@ -133,22 +146,24 @@ struct JobDetailView: View {
     @ViewBuilder
     private func fileSections(_ job: DownloadJob) -> some View {
         if job.status == .completed {
-            outputSections(in: outputFolder(job))
+            outputSections
         } else {
             progressSections(job)
         }
     }
 
     @ViewBuilder
-    private func outputSections(in folder: URL) -> some View {
-        let files = contents(of: folder)
-        if files.isEmpty {
+    private var outputSections: some View {
+        let files = outputFiles ?? []
+        if outputFiles == nil {
+            EmptyView()
+        } else if files.isEmpty {
             Section(FileKind.content.title) {
                 Label("The output folder is empty.", systemImage: "folder")
                     .foregroundStyle(.secondary)
             }
         } else {
-            let byKind = Dictionary(grouping: files) { FileKind.of(filename: $0.lastPathComponent) }
+            let byKind = Dictionary(grouping: files) { FileKind.of(filename: $0.url.lastPathComponent) }
             if let content = byKind[.content], !content.isEmpty {
                 Section(FileKind.content.title) {
                     ForEach(content, id: \.self) { outputRow($0) }
@@ -169,7 +184,8 @@ struct JobDetailView: View {
     }
 
     /// One output file: tapping it shares/exports the file itself.
-    private func outputRow(_ url: URL) -> some View {
+    private func outputRow(_ file: OutputFile) -> some View {
+        let url = file.url
         let kind = FileKind.of(filename: url.lastPathComponent)
         return ShareLink(item: url) {
             HStack {
@@ -181,7 +197,8 @@ struct JobDetailView: View {
                     Text(url.lastPathComponent)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(verbatim: Format.bytes(fileSize(url)))
+                    Text(verbatim: file.subfolder.isEmpty ? Format.bytes(file.size)
+                         : "\(file.subfolder) · \(Format.bytes(file.size))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -215,13 +232,10 @@ struct JobDetailView: View {
         }
     }
 
-    /// Where a finished job's files live (the recorded path, else the current layout preference).
-    private func outputFolder(_ job: DownloadJob) -> URL {
-        if let relative = job.completedFolderRelativePath {
-            return FileLocationService.shared.completeFolder.appendingPathComponent(relative, isDirectory: true)
-        }
-        return FileLocationService.shared.completedDirectory(
-            for: job, mode: SettingsStore.shared.settings.folderMode)
+    /// Where a finished job's files live; nil while it is not finished.
+    private func completedFolder(_ job: DownloadJob) -> URL? {
+        guard job.status == .completed else { return nil }
+        return FileLocationService.shared.outputFolder(for: job, mode: SettingsStore.shared.settings.folderMode)
     }
 
     /// Open the download's folder in the Files app. `shareddocuments:` is the scheme Files
@@ -230,16 +244,6 @@ struct JobDetailView: View {
     /// per-file ShareLink rows below stay the reliable way out.
     private func showInFiles(_ folder: URL) {
         if let url = FileLocationService.shared.filesAppURL(for: folder) { openURL(url) }
-    }
-
-    private func contents(of folder: URL) -> [URL] {
-        (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]))?
-            .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
-    }
-
-    private func fileSize(_ url: URL) -> Int {
-        (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     }
 
     private func canExtractAgain(_ job: DownloadJob) -> Bool {
@@ -256,9 +260,7 @@ struct JobDetailView: View {
     }
 
     private func extract(_ jobID: UUID, password: String?) async {
-        isExtracting = true
         let needsPassword = await manager.extractAgain(jobID, password: password)
-        isExtracting = false
         if needsPassword { askingForPassword = true }
     }
 
@@ -279,7 +281,7 @@ struct JobDetailView: View {
                 // Extraction can fail for a fixable reason (password, damaged volume) while the
                 // archives survive in the completed folder — retry without re-downloading.
                 if canExtractAgain(job) {
-                    if isExtracting {
+                    if manager.extractingJobIDs.contains(job.id) {
                         ProgressView()
                     } else {
                         Button("Extract Again", systemImage: "shippingbox") {
@@ -296,5 +298,41 @@ struct JobDetailView: View {
                 Button("Cancel Download", systemImage: "xmark.circle", role: .destructive) { confirmingCancel = true }
             }
         }
+    }
+}
+
+/// A file in a finished job's output folder.
+private struct OutputFile: Hashable, Sendable {
+    let url: URL
+    let size: Int
+    /// The subfolder it sits in, relative to the output folder ("" at the top), so the same name in
+    /// CD1/ and CD2/ stays tellable apart.
+    let subfolder: String
+
+    /// Every file and package (an .app, an .rtfd) in `folder` and its subfolders, so an archive that
+    /// extracts into its own folder doesn't show as one "Zero kB" entry. With `only`, just the
+    /// top-level entries of that name.
+    static func list(in folder: URL, only: Set<String>?) -> [OutputFile] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isPackageKey, .fileSizeKey]
+        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
+                                                        options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        var urls: [URL] = []
+        while let url = enumerator?.nextObject() as? URL {
+            if let only, enumerator?.level == 1, !only.contains(url.lastPathComponent) {
+                // Only for a folder: after a file it skips the next folder's contents instead.
+                if url.hasDirectoryPath { enumerator?.skipDescendants() }
+                continue
+            }
+            urls.append(url)
+        }
+        let root = folder.resolvingSymlinksInPath().path
+        return urls.compactMap { url -> OutputFile? in
+            guard let values = try? url.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true || values.isPackage == true else { return nil }
+            let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().path
+            let subfolder = parent.hasPrefix(root) ? String(parent.dropFirst(root.count)).trimmingCharacters(in: ["/"]) : ""
+            return OutputFile(url: url, size: values.fileSize ?? 0, subfolder: subfolder)
+        }
+        .sorted { $0.url.path < $1.url.path }
     }
 }

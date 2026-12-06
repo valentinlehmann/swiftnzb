@@ -22,9 +22,21 @@ final class DownloadManager {
     static let shared = DownloadManager()
 
     private(set) var jobs: [DownloadJob] = []
+    /// Jobs whose archives are being re-extracted, so a second Extract Again cannot start two unrar
+    /// runs into the same folder (the job screen is rebuilt whenever the selection changes).
+    private(set) var extractingJobIDs: Set<UUID> = []
     /// Every start/finish path routes through this, so the screen-awake flag follows it rather
     /// than being toggled by hand in each of them.
-    private(set) var activeJobID: UUID? { didSet { refreshIdleTimer() } }
+    private(set) var activeJobID: UUID? {
+        didSet {
+            refreshIdleTimer()
+            // A cancelled job deleted while it wound down goes once it has stopped, whichever way.
+            if let old = oldValue, old != activeJobID, forgetAfterWindDown.remove(old) != nil {
+                forget { $0.id == old }
+                save()
+            }
+        }
+    }
     private(set) var aggregateBytesPerSecond: Int = 0
     private(set) var activeConnections: Int = 0
     private(set) var isWaitingForNetwork = false
@@ -40,6 +52,8 @@ final class DownloadManager {
     /// Set when the user hits Resume while a pause is still winding down, so the job restarts
     /// instead of settling into the paused state the wind-down was about to apply.
     private var resumeRequestedForActive = false
+    /// Cancelled jobs deleted while they were still winding down, forgotten once they have.
+    private var forgetAfterWindDown: Set<UUID> = []
 
     private init() {}
 
@@ -205,7 +219,12 @@ final class DownloadManager {
     /// strands those bytes: no screen can reach that folder again. Every removal path (swipe,
     /// multi-select, Clear All, the retention prune) goes through here for that reason.
     private func forget(where predicate: (DownloadJob) -> Bool) {
-        let doomed = Set(jobs.filter { $0.status.isTerminal && predicate($0) }.map(\.id))
+        // Never the active job: a job cancelled during post-processing is already .cancelled, and
+        // forgetting it then would let the pipeline finish as if it had completed (spending a
+        // free download) and leave its output behind.
+        let matching = jobs.filter { $0.status.isTerminal && predicate($0) }
+        if let active = activeJobID, matching.contains(where: { $0.id == active }) { forgetAfterWindDown.insert(active) }
+        let doomed = Set(matching.map(\.id)).subtracting([activeJobID].compactMap { $0 })
         guard !doomed.isEmpty else { return }
         for id in doomed { FileLocationService.shared.removeWorkingDirectory(forJobID: id) }
         jobs.removeAll { doomed.contains($0.id) }
@@ -472,6 +491,8 @@ final class DownloadManager {
             applyRenames(renames, to: jobID)
             if let verify = verified, !verify.isComplete {
                 if settings.par2RepairEnabled, verify.isRepairable {
+                    // Verify can take minutes; a cancel during it must not be overwritten by the next step.
+                    if wasCancelled(jobID) { finishCancelledPostProcessing(jobID); return }
                     setStep(jobID, .repair)
                     let repair = await Task.detached { PAR2Job(par2URLs: par2URLs, directory: workDir).repair() }.value
                     switch repair {
@@ -490,6 +511,7 @@ final class DownloadManager {
 
         // 2. Extract RAR archives.
         var didExtract = false
+        var extracted: Set<String> = []
         if settings.unrarEnabled, !ArchiveExtractor.firstVolumeArchives(in: workDir).isEmpty {
             if wasCancelled(jobID) { finishCancelledPostProcessing(jobID); return }
             setStep(jobID, .extract)
@@ -498,7 +520,7 @@ final class DownloadManager {
                 ArchiveExtractor.extract(in: workDir, to: destDir, password: password)
             }.value
             switch outcome {
-            case .extracted(let n): didExtract = n > 0
+            case .extracted(let names): didExtract = !names.isEmpty; extracted = names
             case .passwordRequired:
                 notes.append("This archive needs a password and the NZB didn't include one.")
             case .failed(let reason): notes.append("Extraction failed: \(reason)")
@@ -510,7 +532,7 @@ final class DownloadManager {
         if wasCancelled(jobID) { finishCancelledPostProcessing(jobID); return }
         setStep(jobID, .cleanup)
         let deleteArchives = didExtract && settings.deleteArchivesAfterExtract
-        await Task.detached {
+        let moved = await Task.detached {
             Self.finalizeFiles(workDir: workDir, destDir: destDir, didExtract: didExtract, deleteArchives: deleteArchives)
         }.value
         FileLocationService.shared.removeWorkingDirectory(forJobID: jobID)
@@ -523,8 +545,10 @@ final class DownloadManager {
             j.currentStep = nil
             j.completedAt = Date()
             j.downloadedBytes = j.totalBytes
-            j.completedFolderRelativePath = destDir.lastPathComponent
+            // Empty for the flat layout's shared folder; its name would point at complete/complete.
+            j.completedFolderRelativePath = destDir == FileLocationService.shared.completeFolder ? "" : destDir.lastPathComponent
             j.errorMessage = notes.isEmpty ? nil : notes.joined(separator: " ")
+            j.outputNames = (moved + extracted).sorted()
             j.files = j.files.map { var f = $0; f.segments = []; return f }   // free per-segment metadata
         }
         if let serverID = server(for: job)?.id {
@@ -550,19 +574,27 @@ final class DownloadManager {
     /// Returns true when the archive needs a password the job doesn't have, so the UI can ask.
     @discardableResult
     func extractAgain(_ jobID: UUID, password: String? = nil) async -> Bool {
-        guard let job = jobs.first(where: { $0.id == jobID }) else { return false }
         let settings = SettingsStore.shared.settings
-        let dir = FileLocationService.shared.completedDirectory(for: job, mode: settings.folderMode)
+        guard let job = jobs.first(where: { $0.id == jobID }) else { return false }
+        let dir = FileLocationService.shared.outputFolder(for: job, mode: settings.folderMode)
+        // The flat layout's shared folder holds every job's archives: touch only this job's own.
+        let own = Set(job.outputNames ?? job.files.map(\.filename))
+        let only = dir == FileLocationService.shared.completeFolder ? own : nil
+        guard extractingJobIDs.insert(jobID).inserted else { return false }
+        defer { extractingJobIDs.remove(jobID) }
         let password = password ?? job.password
-        let outcome = await Task.detached {
-            let outcome = ArchiveExtractor.extract(in: dir, to: dir, password: password)
-            if case .extracted(let count) = outcome, count > 0, settings.deleteArchivesAfterExtract {
-                Self.deleteArchives(in: dir)
+        let (outcome, deleted) = await Task.detached {
+            let outcome = ArchiveExtractor.extract(in: dir, to: dir, password: password, only: only)
+            var deleted: [String] = []
+            if case .extracted(let names) = outcome, !names.isEmpty, settings.deleteArchivesAfterExtract {
+                deleted = Self.deleteArchives(in: dir, only: only)
             }
-            return outcome
+            return (outcome, deleted)
         }.value
         updateJob(jobID) { job in
             job.errorMessage = Self.extractionNote(for: outcome)
+            // Deleted names go too: a later download landing under one must not count as this job's.
+            if case .extracted(let names) = outcome { job.outputNames = own.union(names).subtracting(deleted).sorted() }
             if let password { job.password = password }   // remember a manually entered one
         }
         save()
@@ -571,19 +603,22 @@ final class DownloadManager {
 
     private static func extractionNote(for outcome: ArchiveExtractor.Outcome) -> String? {
         switch outcome {
-        case .extracted(let count): return count > 0 ? nil : "The archive contained no files."
+        case .extracted(let names): return names.isEmpty ? "The archive contained no files." : nil
         case .noArchives: return "No RAR archives left in the completed folder."
         case .passwordRequired: return "This archive needs a password and the NZB didn't include one."
         case .failed(let reason): return "Extraction failed: \(reason)"
         }
     }
 
-    nonisolated private static func deleteArchives(in dir: URL) {
+    /// Returns the names deleted.
+    nonisolated private static func deleteArchives(in dir: URL, only: Set<String>?) -> [String] {
         guard let items = try? FileManager.default.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: nil) else { return }
-        for item in items where isArchiveFile(item.lastPathComponent) {
-            try? FileManager.default.removeItem(at: item)
+            at: dir, includingPropertiesForKeys: nil) else { return [] }
+        var deleted: [String] = []
+        for item in items where isArchiveFile(item.lastPathComponent) && only?.contains(item.lastPathComponent) ?? true {
+            if (try? FileManager.default.removeItem(at: item)) != nil { deleted.append(item.lastPathComponent) }
         }
+        return deleted
     }
 
     /// PAR2 files identified by their packet magic rather than their name. An obfuscated post
@@ -613,18 +648,21 @@ final class DownloadManager {
     }
 
     /// Move payload to `destDir`; delete or relocate archive/par2 files per settings.
-    nonisolated private static func finalizeFiles(workDir: URL, destDir: URL, didExtract: Bool, deleteArchives: Bool) {
-        guard let items = try? FileManager.default.contentsOfDirectory(at: workDir, includingPropertiesForKeys: nil) else { return }
+    /// Returns the names moved.
+    nonisolated private static func finalizeFiles(workDir: URL, destDir: URL, didExtract: Bool, deleteArchives: Bool) -> [String] {
+        guard let items = try? FileManager.default.contentsOfDirectory(at: workDir, includingPropertiesForKeys: nil) else { return [] }
+        var moved: [String] = []
         for item in items {
             let name = item.lastPathComponent
             if name == "checkpoint.json" || item.pathExtension.lowercased() == "part" { continue }
-            if didExtract, isArchiveFile(name) {
-                if deleteArchives { try? FileManager.default.removeItem(at: item) }
-                else { moveInto(destDir, item) }
+            if didExtract, isArchiveFile(name), deleteArchives {
+                try? FileManager.default.removeItem(at: item)
             } else {
                 moveInto(destDir, item)
+                moved.append(name)
             }
         }
+        return moved
     }
 
     nonisolated private static func moveInto(_ destDir: URL, _ item: URL) {
