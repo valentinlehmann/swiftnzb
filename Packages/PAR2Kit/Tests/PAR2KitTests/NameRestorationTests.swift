@@ -92,4 +92,17 @@ struct NameRestorationTests {
 
         #expect(PAR2Job(par2URLs: [par2URL], directory: dir).restoreNames().isEmpty)
     }
+
+    @Test func findsALongNameWhereTheEngineSavedIt() throws {
+        let dir = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // 251 bytes; the engine cuts it from the middle to this (DownloadEngine's SafetyTests pin it).
+        let payload = Data("volume two".utf8)
+        try payload.write(to: dir.appendingPathComponent(String(repeating: "あ", count: 63) + ".part02.rar"))
+        let par2URL = par2(name: String(repeating: "あ", count: 80) + ".part02.rar", length: payload.count,
+                           md5_16k: Array(Insecure.MD5.hash(data: payload)), in: dir)
+
+        #expect(PAR2Job(par2URLs: [par2URL], directory: dir).restoreNames().isEmpty)
+    }
 }
