@@ -218,7 +218,18 @@ actor FileAssembler {
         if cleaned == "." || cleaned == ".." { cleaned = "" }
         // Strip leading dots so a name can't become hidden or resolve oddly.
         while cleaned.hasPrefix(".") { cleaned.removeFirst() }
-        return cleaned.isEmpty ? "file" : String(cleaned.prefix(200))
+        // 200 bytes, not characters: names max out at 255 bytes and a Cyrillic or CJK name passes
+        // that well under 200 characters (PAR2Kit truncates the same way, so both agree on a name).
+        return cleaned.isEmpty ? "file" : capped(cleaned)
+    }
+
+    /// Cut from the middle: the end holds the part number and extension that tell a set apart.
+    static func capped(_ name: String) -> String {
+        guard name.utf8.count > 200 else { return name }
+        var budget = 100
+        let tail = String(name.reversed().prefix { budget -= $0.utf8.count; return budget >= 0 }.reversed())
+        budget = 200 - tail.utf8.count
+        return name.prefix { budget -= $0.utf8.count; return budget >= 0 } + tail
     }
 
     private func excludeFromBackup(_ url: URL) {

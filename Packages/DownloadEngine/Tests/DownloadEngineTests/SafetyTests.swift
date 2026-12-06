@@ -12,6 +12,11 @@ struct SafetyTests {
         #expect(FileAssembler.sanitized("") == "file")
         #expect(FileAssembler.sanitized("../../etc/passwd") == "passwd")
         #expect(FileAssembler.sanitized("/absolute/path.rar") == "path.rar")
+        // 150 Cyrillic letters are 300 bytes; the filesystem allows 255.
+        #expect(FileAssembler.sanitized(String(repeating: "ж", count: 150)).utf8.count == 200)
+        // Cut from the middle, so a long RAR set keeps its volume numbers (PAR2Kit pins the same name).
+        #expect(FileAssembler.sanitized(String(repeating: "あ", count: 80) + ".part02.rar")
+                == String(repeating: "あ", count: 63) + ".part02.rar")
     }
 
     @Test func sanitizeStripsIllegalCharactersAndLeadingDots() {
@@ -31,6 +36,24 @@ struct SafetyTests {
         #expect(!NNTPConnection.isValidMessageID("abc def"))        // space
         #expect(!NNTPConnection.isValidMessageID("a<b>c"))          // brackets
         #expect(!NNTPConnection.isValidMessageID(""))               // empty
+    }
+
+    @Test func credentialsWithLineBreaksAreRejected() {
+        #expect(NNTPConnection.isValidCredential("user"))
+        #expect(NNTPConnection.isValidCredential("p@ss word!"))
+        #expect(!NNTPConnection.isValidCredential("user\r\nGROUP alt.x"))   // command injection
+        #expect(!NNTPConnection.isValidCredential("pass\n"))
+    }
+
+    // MARK: - Hostile yEnc headers
+
+    @Test func yEncPartBeginAtIntMinDoesNotCrash() throws {
+        let lines = [Data("=ybegin part=1 total=1 line=128 size=3 name=a.bin".utf8),
+                     Data("=ypart begin=-9223372036854775808 end=3".utf8),
+                     Data([0x6B, 0x6C, 0x6D]),   // "ABC" + 42
+                     Data("=yend size=3 part=1".utf8)]
+        let segment = try YEncDecoder.decode(bodyLines: lines)
+        #expect(segment.fileOffset == 0)
     }
 
     // MARK: - Scheduler requeue (transient retry budget)

@@ -80,7 +80,21 @@ public final class PAR2Job {
     /// outside the download folder during repair).
     private func fileURL(for name: String) -> URL {
         var component = (name as NSString).lastPathComponent
-        if component.isEmpty || component == "." || component == ".." { component = "recovered.bin" }
+        while component.hasPrefix(".") { component.removeFirst() }          // no ".", "..", hidden
+        // Names max out at 255 bytes. Cut from the middle, as FileAssembler.capped does: the end
+        // holds the part number and extension that tell a set's files apart.
+        if component.utf8.count > 200 {
+            var budget = 100
+            let tail = String(component.reversed().prefix { budget -= $0.utf8.count; return budget >= 0 }.reversed())
+            budget = 200 - tail.utf8.count
+            component = component.prefix { budget -= $0.utf8.count; return budget >= 0 } + tail
+        }
+        // Never the engine's own files in the working directory: repair would rewrite them. Lowercased,
+        // since the file system may ignore case.
+        if component.lowercased() == "checkpoint.json" || component.lowercased().hasSuffix(".part") {
+            component = "recovered-" + component
+        }
+        if component.isEmpty { component = "recovered.bin" }
         return directory.appendingPathComponent(component)
     }
 
