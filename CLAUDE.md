@@ -129,8 +129,9 @@ SwiftNZBWidgets/             Live Activity (WidgetKit)
   It is also the only way an offer code redeemed outside the app reaches us — the redemption sheet
   hands back no transaction.
 - **The paywall must stay reachable from Settings at all times** (Guideline 2.1(b) — App Review
-  has to find the purchases), and from `OnboardingView`'s toolbar before a server exists, since
-  that screen has no tab bar.
+  has to find the purchases): the Downloads gear opens Settings in every state, so it never moves
+  into a menu. Before a server exists the Downloads welcome state also carries a text
+  "SwiftNZB Pro" toolbar button, because the review notes name it by that label.
 - The widget must never learn about any of this: `DownloadActivityAttributes` stays
   dependency-free, and `SwiftNZBWidgets` links neither `PurchasePolicy` nor StoreKit.
 - Pure policy (slot arithmetic, the cutoff comparison) lives in `Packages/PurchasePolicy` so
@@ -144,8 +145,12 @@ SwiftNZBWidgets/             Live Activity (WidgetKit)
   is auto-extracted at build — don't hand-edit it.
 - **Numbers in SwiftUI `Text("\(int)")` get a locale thousands separator.** For ports, byte
   counts, speeds, connection counts, IDs use `Text(verbatim:)`.
-- `.glassProminent` adds its own padding — size icon controls with a fixed tinted circle
-  (`CircleActionButton`), not frame+padding alone.
+- Screen actions go in the toolbar as `Label`/`Button(_:systemImage:)` items (title + symbol, no
+  text-only buttons): on iPhone Duo the system moves them into the side bar, and a text-only item
+  pins a horizontal bar that costs the outer display a row of height. Don't reach for custom
+  in-content action rows or override bar placement.
+- The Downloads list/detail screen is a `NavigationSplitView` driven by
+  `AppRouter.selection`, so iPhone Duo's inner display and iPad show the job beside the list.
 - Adding a field to any Codable model / payload → use `decodeIfPresent` defaults
   (migration + cross-version safety).
 - `@Observable` + a `didSet` on a stored property is safe: the macro moves the observer onto the

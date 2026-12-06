@@ -28,7 +28,7 @@ struct FileProgressRow: View {
                 Text(verbatim: "\(Format.bytes(file.downloadedBytes)) / \(Format.bytes(file.totalBytes))")
                 if !file.segments.isEmpty {
                     Text(verbatim: "·")
-                    Text("\(file.segments.count) segments")
+                    Text("^[\(file.segments.count) segment](inflect: true)")
                 }
             }
             .font(.caption2)
