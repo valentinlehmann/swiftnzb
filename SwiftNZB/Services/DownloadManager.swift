@@ -40,6 +40,8 @@ final class DownloadManager {
     private(set) var aggregateBytesPerSecond: Int = 0
     private(set) var activeConnections: Int = 0
     private(set) var isWaitingForNetwork = false
+    /// The engine's own "the link is down", which an unrelated path update mustn't clear.
+    private var engineSaysWaiting = false
     /// Pause All's hold on the queue. Saved, so a held queue stays held when iOS ends the app in the
     /// background or the user quits it; it used to come back running.
     private(set) var isQueuePaused = UserDefaults.standard.bool(forKey: "queuePaused") {
@@ -322,8 +324,10 @@ final class DownloadManager {
 
         streamTask = Task { [weak self] in
             guard let self else { return }
-            // Fail fast if the server can't be reached/authenticated, instead of showing a
-            // download that never makes progress.
+            // Fail fast on a server that answers but can't work (a rejected login, not NNTP), instead
+            // of showing a download that never makes progress. One that can't be reached at all is
+            // the link being down: the engine waits that out, where failing here made every retry
+            // during an outage fail again at once.
             let failure = await ServerProbe.test(config)
 
             // A pause/cancel/network intent may have arrived during the probe — honor it rather
@@ -332,15 +336,8 @@ final class DownloadManager {
                 self.handleFinished(job.id, result: .cancelled)
                 return
             }
-            if let failure {
-                // Offline probe failures are transient: requeue and wait for the network instead
-                // of permanently failing the job.
-                if !NetworkPathObserver.shared.isOnline {
-                    self.activeIntent = .network
-                    self.handleFinished(job.id, result: .cancelled)
-                    return
-                }
-                self.handleFinished(job.id, result: .failed(reason: failure))
+            if let failure, !failure.isConnectivity {
+                self.handleFinished(job.id, result: .failed(reason: failure.reason))
                 return
             }
             let stream = await self.engine.run(job: spec, server: config)
@@ -403,7 +400,8 @@ final class DownloadManager {
             }
 
         case let .waitingForNetwork(waiting):
-            isWaitingForNetwork = waiting
+            engineSaysWaiting = waiting
+            isWaitingForNetwork = waiting || !NetworkPathObserver.shared.isOnline
             updateLiveActivity(jobID)
 
         case let .finished(result):
@@ -415,6 +413,9 @@ final class DownloadManager {
         streamTask = nil
         aggregateBytesPerSecond = 0
         activeConnections = 0
+        // The engine's "link is down" ends with its run; only the interface's own state stays.
+        engineSaysWaiting = false
+        isWaitingForNetwork = !NetworkPathObserver.shared.isOnline
         let intent = activeIntent
         activeIntent = .none
 
@@ -445,7 +446,6 @@ final class DownloadManager {
                 }
             case .network:
                 updateJob(jobID) { if $0.status != .cancelled { $0.status = .queued } }
-                if !NetworkPathObserver.shared.isOnline { isWaitingForNetwork = true }
                 // "Waiting for network", or held by the cellular setting, rather than the old speed.
                 updateLiveActivity(jobID)
             case .cancel, .none:
@@ -748,7 +748,7 @@ final class DownloadManager {
                 cancelEngine()
             }
         } else {
-            isWaitingForNetwork = false
+            isWaitingForNetwork = engineSaysWaiting
             if interfaceChanged, activeJobID != nil {
                 // Interface handoff (e.g. Wi-Fi → cellular): the in-flight sockets are bound to the
                 // now-dead path and would stall until each request times out. Restart the job so it

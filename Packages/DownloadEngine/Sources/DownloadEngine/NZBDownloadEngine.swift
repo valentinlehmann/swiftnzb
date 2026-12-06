@@ -12,10 +12,12 @@
 //
 //  Failure policy (the state-integrity invariant): a segment is recorded as permanently `missing`
 //  ONLY when the server says the article is genuinely gone (430/423/420) or its bytes are durably
-//  corrupt (persistent CRC/decode failure). Transient conditions — timeouts, dropped sockets, a
-//  cell dead-zone — are requeued and, if still unresolved when the run ends, fail the job as
-//  RETRYABLE without poisoning the checkpoint, so resuming re-fetches them. A flaky link degrades
-//  throughput; it never bakes a hole into the output.
+//  corrupt (persistent CRC/decode failure). A lost connection (a timeout, a dropped socket, a cell
+//  dead-zone) counts against a segment only while other segments get through; when none do, the
+//  link is down and the job waits for it, retrying with backoff, however long that takes. Other
+//  failures (protocol, disk) always count. A segment out of attempts is requeued and, if still
+//  unresolved when the run ends, fails the job as RETRYABLE without poisoning the checkpoint, so
+//  resuming re-fetches it. A flaky link degrades throughput; it never bakes a hole into the output.
 //
 
 import Foundation
@@ -46,9 +48,13 @@ public actor NZBDownloadEngine {
     private var perFileResolved: [String: Int] = [:]
     private var perFileMissing: [String: Int] = [:]
     private var finalizedFiles: Set<String> = []
+    /// When the last segment was resolved, and whether that's long enough ago to call it an outage.
+    private var lastResolvedAt = ContinuousClock.now
+    private var isWaiting = false
 
     private static let maxAttemptsPerSegment = 5
-    private static let fetchTimeout: Double = 30
+    /// Seconds without a byte before a fetch counts as stalled.
+    private static let stallTimeout: Double = 30
 
     // MARK: - Public API
 
@@ -131,6 +137,7 @@ public actor NZBDownloadEngine {
             }
         }
 
+        lastResolvedAt = .now   // the outage clock starts with the workers, not with the file setup
         await withTaskGroup(of: Void.self) { group in
             for _ in 0..<workerCount {
                 group.addTask { [weak self] in
@@ -170,14 +177,27 @@ public actor NZBDownloadEngine {
     private nonisolated func runWorker(server: ServerConfig, scheduler: SegmentScheduler, assembler: FileAssembler, rateLimiter: RateLimiter?) async {
         var connection: NNTPConnection?
         let maxAttempts = Self.maxAttemptsPerSegment
+        var failures = 0   // this worker's transient failures in a row; sets the backoff
 
         workLoop: while !Task.isCancelled {
             guard let item = await scheduler.next() else { break }
             var attempts = 0
+            var resolvedBefore = await resolvedCount
+
+            /// A lost connection counts against the segment only when other segments got through
+            /// since its last failure: then the segment is the problem. In an outage none do, so
+            /// nothing is given up and the job waits for the link. Anything else always counts.
+            /// True when the segment's budget is spent.
+            func failedTransiently(connectivity: Bool) async -> Bool {
+                let resolved = await resolvedCount
+                if !connectivity || resolved != resolvedBefore { attempts += 1 }
+                resolvedBefore = resolved
+                failures += 1
+                return attempts >= maxAttempts
+            }
 
             attemptLoop: while true {
                 if Task.isCancelled { break workLoop }   // cancellation never records an outcome
-                attempts += 1
 
                 if connection == nil {
                     let candidate = NNTPConnection(config: server, rateLimiter: rateLimiter)
@@ -192,15 +212,15 @@ public actor NZBDownloadEngine {
                         if case .cancelled = error { break workLoop }
                         // Transient connect failure (unreachable/refused/timeout): retry, then hand
                         // the segment back for a later attempt rather than losing it.
-                        if attempts >= maxAttempts {
+                        if await failedTransiently(connectivity: error.isTransient) {
                             await giveUpTransiently(item, scheduler: scheduler); break attemptLoop
                         }
-                        try? await Task.sleep(for: backoff(attempts)); continue
+                        try? await Task.sleep(for: backoff(failures)); continue
                     } catch {
-                        if attempts >= maxAttempts {
+                        if await failedTransiently(connectivity: false) {
                             await giveUpTransiently(item, scheduler: scheduler); break attemptLoop
                         }
-                        try? await Task.sleep(for: backoff(attempts)); continue
+                        try? await Task.sleep(for: backoff(failures)); continue
                     }
                 }
                 guard let conn = connection else { continue }
@@ -214,6 +234,7 @@ public actor NZBDownloadEngine {
                         // article won't help; after exhausting attempts treat it as missing so
                         // PAR2 can repair it. Corruption is not a transient network condition.
                         await conn.close(); await connectionClosed(); connection = nil
+                        attempts += 1
                         if attempts >= maxAttempts {
                             await markMissing(item, reason: "CRC mismatch"); break attemptLoop
                         }
@@ -224,11 +245,12 @@ public actor NZBDownloadEngine {
                                               at: segment.fileOffset, declaredFileSize: segment.header.size,
                                               declaredName: segment.header.name)
                     await markCompleted(item, bytes: segment.data.count)
+                    failures = 0
                     break attemptLoop
                 } catch let error as NNTPError {
                     if case .articleUnavailable = error {
                         // Genuinely, permanently gone. Connection is still healthy — keep it.
-                        await markMissing(item, reason: "article unavailable"); break attemptLoop
+                        await markMissing(item, reason: "article unavailable"); failures = 0; break attemptLoop
                     }
                     if case .authenticationFailed(let code) = error {
                         await conn.close(); await connectionClosed(); connection = nil
@@ -237,13 +259,14 @@ public actor NZBDownloadEngine {
                     // Transient network error — drop the (possibly half-open) connection and retry.
                     await conn.close(); await connectionClosed(); connection = nil
                     if Task.isCancelled { break workLoop }
-                    if attempts >= maxAttempts {
+                    if await failedTransiently(connectivity: error.isTransient) {
                         await giveUpTransiently(item, scheduler: scheduler); break attemptLoop
                     }
-                    try? await Task.sleep(for: backoff(attempts)); continue
+                    try? await Task.sleep(for: backoff(failures)); continue
                 } catch is YEncError {
                     // Malformed article body — like corruption, PAR2 territory after retries.
                     await conn.close(); await connectionClosed(); connection = nil
+                    attempts += 1
                     if attempts >= maxAttempts {
                         await markMissing(item, reason: "decode error"); break attemptLoop
                     }
@@ -253,10 +276,10 @@ public actor NZBDownloadEngine {
                     // retryable failure.
                     await conn.close(); await connectionClosed(); connection = nil
                     if Task.isCancelled { break workLoop }
-                    if attempts >= maxAttempts {
+                    if await failedTransiently(connectivity: false) {
                         await giveUpTransiently(item, scheduler: scheduler); break attemptLoop
                     }
-                    try? await Task.sleep(for: backoff(attempts)); continue
+                    try? await Task.sleep(for: backoff(failures)); continue
                 }
             }
         }
@@ -269,12 +292,15 @@ public actor NZBDownloadEngine {
 
     // MARK: - Result accounting (actor-isolated)
 
+    private var resolvedCount: Int { completed.count + missing.count }
+
     private func markCompleted(_ item: SegmentScheduler.WorkItem, bytes: Int) async {
         guard !completed.contains(item.segment.id) else { return }
         completed.insert(item.segment.id)
         transientlyFailed.remove(item.segment.id)   // a requeued segment that finally succeeded
         downloadedBytes += bytes
         perFileResolved[item.fileID, default: 0] += 1
+        lastResolvedAt = .now
         emit?(.segmentCompleted(fileID: item.fileID, segmentID: item.segment.id, decodedBytes: bytes))
         scheduleCheckpoint()
         await maybeFinalize(item.fileID)
@@ -284,6 +310,7 @@ public actor NZBDownloadEngine {
         guard !missing.contains(item.segment.id) else { return }
         missing.insert(item.segment.id)
         perFileResolved[item.fileID, default: 0] += 1
+        lastResolvedAt = .now
         perFileMissing[item.fileID, default: 0] += 1
         emit?(.segmentMissing(fileID: item.fileID, segmentID: item.segment.id, reason: reason))
         scheduleCheckpoint()
@@ -336,6 +363,13 @@ public actor NZBDownloadEngine {
         emit?(.progress(downloadedBytes: downloadedBytes,
                         bytesPerSecond: Int(smoothedBytesPerSecond.rounded()),
                         activeConnections: activeConnections))
+        // No connection and nothing resolved for a while: the link is down, whatever the interface
+        // says (Wi-Fi without internet, a dead cell). The workers keep retrying meanwhile.
+        let waiting = activeConnections == 0 && ContinuousClock.now - lastResolvedAt > .seconds(10)
+        if waiting != isWaiting {
+            isWaiting = waiting
+            emit?(.waitingForNetwork(waiting))
+        }
     }
 
     // ponytail: time-based throttle; a dirty flag + timer if a second of re-download ever matters.
@@ -357,6 +391,7 @@ public actor NZBDownloadEngine {
         downloadedBytes = 0; bytesAtLastTick = 0; smoothedBytesPerSecond = 0; activeConnections = 0
         completed = []; missing = []; transientlyFailed = []; authFailureReason = nil
         lastCheckpointSchedule = nil
+        lastResolvedAt = .now; isWaiting = false
         perFileTotal = [:]; perFileResolved = [:]; perFileMissing = [:]; finalizedFiles = []
     }
 
@@ -366,12 +401,16 @@ public actor NZBDownloadEngine {
     /// unblock the suspended read); other errors are rethrown with the connection intact so a
     /// healthy "article unavailable" response doesn't needlessly tear down a reusable connection.
     private nonisolated func fetchWithTimeout(_ conn: NNTPConnection, messageID: String) async throws -> [Data] {
-        let timeout = Self.fetchTimeout
+        let timeout = Duration.seconds(Self.stallTimeout)
         return try await withThrowingTaskGroup(of: [Data].self) { group in
             group.addTask { try await conn.fetchBody(messageID: messageID) }
             group.addTask {
-                try await Task.sleep(for: .seconds(timeout))
-                throw NNTPError.timeout
+                // A stall, not a deadline: on a slow link an article can take minutes, and a deadline
+                // threw away the part already read, then fetched it again from the start.
+                while true {
+                    try await Task.sleep(for: .seconds(1))
+                    if await ContinuousClock.now - conn.lastActivity > timeout { throw NNTPError.timeout }
+                }
             }
             defer { group.cancelAll() }
             do {
