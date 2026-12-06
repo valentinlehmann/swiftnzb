@@ -12,20 +12,23 @@ import Unrar
 
 struct ArchiveExtractor {
     enum Outcome: Sendable, Equatable {
-        case extracted(fileCount: Int)
+        /// The top-level names written (a file, or the folder an archive extracts into).
+        case extracted(names: Set<String>)
         case noArchives
         case passwordRequired
         case failed(String)
     }
 
-    /// Extract every RAR set found in `sourceDirectory` into `destinationDirectory`.
-    static func extract(in sourceDirectory: URL, to destinationDirectory: URL, password: String? = nil) -> Outcome {
-        let archives = firstVolumeArchives(in: sourceDirectory)
+    /// Extract every RAR set found in `sourceDirectory` into `destinationDirectory`, or only the
+    /// sets whose first volume is in `only`.
+    static func extract(in sourceDirectory: URL, to destinationDirectory: URL, password: String? = nil,
+                        only: Set<String>? = nil) -> Outcome {
+        let archives = firstVolumeArchives(in: sourceDirectory).filter { only?.contains($0.lastPathComponent) ?? true }
         guard !archives.isEmpty else { return .noArchives }
 
         try? FileManager.default.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
         let destRoot = destinationDirectory.standardizedFileURL
-        var extractedCount = 0
+        var names: Set<String> = []
 
         for archiveURL in archives {
             do {
@@ -61,7 +64,7 @@ struct ArchiveExtractor {
                     if let writeError {
                         return .failed("Couldn't write \(entry.fileName): \(writeError.localizedDescription)")
                     }
-                    extractedCount += 1
+                    names.insert(outURL.pathComponents[destRoot.pathComponents.count])
                 }
             } catch UnrarError.missingPassword where password == nil {
                 // Header-encrypted set: the entry list itself is unreadable without the password,
@@ -71,7 +74,7 @@ struct ArchiveExtractor {
                 return .failed("Extraction failed: \(Self.reason(error, password: password))")
             }
         }
-        return .extracted(fileCount: extractedCount)
+        return .extracted(names: names)
     }
 
     /// UnRAR errors carry no message of their own — `localizedDescription` renders them as

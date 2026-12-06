@@ -46,8 +46,10 @@ struct JobDetailView: View {
             // on every progress tick of whatever else is downloading.
             .task(id: "\(completedFolder(job)?.path ?? "")|\(manager.extractingJobIDs.contains(job.id))") {
                 guard let folder = completedFolder(job) else { return }
-                let shared = folder == FileLocationService.shared.completeFolder
-                let files = await Task.detached { OutputFile.list(in: folder, recursive: !shared) }.value
+                // The flat layout's shared folder holds every job's output: list only this job's.
+                let only = folder == FileLocationService.shared.completeFolder
+                    ? Set(job.outputNames ?? job.files.map(\.filename)) : nil
+                let files = await Task.detached { OutputFile.list(in: folder, only: only) }.value
                 // A listing for a job no longer on screen must not land on the one that is.
                 guard !Task.isCancelled else { return }
                 outputFiles = files
@@ -244,9 +246,8 @@ struct JobDetailView: View {
         if let url = FileLocationService.shared.filesAppURL(for: folder) { openURL(url) }
     }
 
-    /// Not in the flat layout's shared folder, where extraction would touch every job's archives.
     private func canExtractAgain(_ job: DownloadJob) -> Bool {
-        job.files.contains { $0.kind == .archivePart } && completedFolder(job) != FileLocationService.shared.completeFolder
+        job.files.contains { $0.kind == .archivePart }
     }
 
     private func expansion(_ kind: FileKind) -> Binding<Bool> {
@@ -308,19 +309,26 @@ private struct OutputFile: Hashable, Sendable {
     /// CD1/ and CD2/ stays tellable apart.
     let subfolder: String
 
-    /// Every regular file in `folder`, descending into subfolders when `recursive` (an archive that
-    /// extracts into its own folder would otherwise show as one "Zero kB" entry). Not recursive for
-    /// the flat layout's shared folder, which holds every other job's output too.
-    static func list(in folder: URL, recursive: Bool) -> [OutputFile] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
-        let urls = recursive
-            ? FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
-                                             options: [.skipsHiddenFiles, .skipsPackageDescendants])?.allObjects as? [URL] ?? []
-            : (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys,
-                                                            options: [.skipsHiddenFiles])) ?? []
+    /// Every file and package (an .app, an .rtfd) in `folder` and its subfolders, so an archive that
+    /// extracts into its own folder doesn't show as one "Zero kB" entry. With `only`, just the
+    /// top-level entries of that name.
+    static func list(in folder: URL, only: Set<String>?) -> [OutputFile] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isPackageKey, .fileSizeKey]
+        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
+                                                        options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        var urls: [URL] = []
+        while let url = enumerator?.nextObject() as? URL {
+            if let only, enumerator?.level == 1, !only.contains(url.lastPathComponent) {
+                // Only for a folder: after a file it skips the next folder's contents instead.
+                if url.hasDirectoryPath { enumerator?.skipDescendants() }
+                continue
+            }
+            urls.append(url)
+        }
         let root = folder.resolvingSymlinksInPath().path
         return urls.compactMap { url -> OutputFile? in
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { return nil }
+            guard let values = try? url.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true || values.isPackage == true else { return nil }
             let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().path
             let subfolder = parent.hasPrefix(root) ? String(parent.dropFirst(root.count)).trimmingCharacters(in: ["/"]) : ""
             return OutputFile(url: url, size: values.fileSize ?? 0, subfolder: subfolder)
