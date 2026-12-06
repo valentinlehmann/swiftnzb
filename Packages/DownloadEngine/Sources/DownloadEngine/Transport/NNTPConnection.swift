@@ -29,6 +29,8 @@ actor NNTPConnection {
     private var lineQueue: [Data] = []
     private var lineCursor = 0
     private(set) var isClosed = false
+    /// When the last bytes arrived (or a command went out), for the engine's stall timeout.
+    private(set) var lastActivity = ContinuousClock.now
     /// Shared across the job's connections so the cap throttles aggregate throughput.
     private let rateLimiter: RateLimiter?
 
@@ -126,6 +128,7 @@ actor NNTPConnection {
         guard Self.isValidMessageID(messageID) else {
             throw NNTPError.articleUnavailable(code: 430)
         }
+        lastActivity = .now
         try await send("BODY <\(messageID)>")
         let status = try await readStatus()
         switch status.code {
@@ -241,6 +244,7 @@ actor NNTPConnection {
     private func receiveChunk() async throws -> Data {
         let data = try await rawReceive()
         // Throttle aggregate throughput against the shared bucket (no-op when unlimited).
+        lastActivity = .now   // before the throttle: time spent waiting for it isn't a stall
         await rateLimiter?.take(data.count)
         return data
     }
