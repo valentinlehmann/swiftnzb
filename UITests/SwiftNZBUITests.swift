@@ -112,7 +112,9 @@ final class SwiftNZBUITests: XCTestCase {
             taps += 1
             tap(app.buttons["Delete"])
         }
-        XCTAssertEqual(smalls.count, count - 1)
+        // The deleted row stays in the tree while it animates out.
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", count - 1), object: smalls)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed)
     }
 
     func test6MissingArticlesAreReported() {
@@ -150,14 +152,10 @@ final class SwiftNZBUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No Download Selected"].waitForExistence(timeout: 5))
     }
 
-    /// In the single-folder layout every job's output shares one folder, so Extract Again must not
-    /// be offered there: it would extract, then delete, every job's archives. Runs last because it
-    /// changes the layout.
-    func test9NoExtractAgainInTheSharedFolder() {
-        tap(app.buttons["Settings"].firstMatch)
-        tap(button(containing: "Files & Storage"))
-        tap(button(containing: "Output Layout"))
-        tap(app.buttons["Single Folder"])
+    /// In the single-folder layout every job's output shares one folder; Extract Again is still
+    /// offered there, because it works on the job's own archives only.
+    func test9ExtractAgainInTheSharedFolder() {
+        setLayout("Single Folder")
         // On a compact screen test8 is skipped, so test7's album is still listed: wait for a second one.
         let albums = app.buttons.matching(finishedPredicate("album"))
         let count = albums.count
@@ -166,7 +164,10 @@ final class SwiftNZBUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [added], timeout: 30), .completed)
         tap(albums.firstMatch)   // newest first
         XCTAssertTrue(app.staticTexts["Completed"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Extract Again"].exists)
+        XCTAssertTrue(app.buttons["Extract Again"].exists)
+        backToDownloads()
+        setLayout("Subfolder per Download")   // the tests after this one expect the default layout
+        closeSettings()
     }
 
     /// Not a task: the settings screens a layout change would alter, one snapshot each.
@@ -255,7 +256,7 @@ final class SwiftNZBUITests: XCTestCase {
 
     /// A long Finished section shows its newest rows and a Show All row that opens the rest.
     func testFBShowAllOpensALongSection() {
-        for _ in 0..<6 where !app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show All'")).firstMatch.exists {
+        for _ in 0..<6 where !app.buttons.matching(NSPredicate(format: "label == 'Show All Finished'")).firstMatch.exists {
             importNZB("small")
             // Pause All shows while the queue holds a job: wait for this one to finish before the next.
             _ = app.buttons["Pause All"].waitForExistence(timeout: 3)
@@ -295,8 +296,9 @@ final class SwiftNZBUITests: XCTestCase {
         closeSettings()
         openFinished()
         tap(app.buttons["Select"])
-        // In Select mode a row is a selectable cell, no longer a button.
-        let rows = app.cells
+        // In Select mode a row is a selectable cell, no longer a button. Only the Finished rows: on a
+        // wide screen the job testFB opened lists its files beside them as cells too.
+        let rows = app.cells.containing(NSPredicate(format: "label CONTAINS ' file'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "no rows to select")
         for _ in 0..<5 where rows.count > 0 {   // a short screen shows only some rows at a time
             rows.allElementsBoundByIndex.filter(\.isHittable).forEach { tap($0) }
@@ -353,8 +355,18 @@ final class SwiftNZBUITests: XCTestCase {
         let list = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Servers, '")).firstMatch
         if !list.isHittable {
             let back = app.buttons.matching(identifier: "BackButton").allElementsBoundByIndex
-            tap(back.first { $0.isHittable } ?? back[0])
+            // An assertion, not back[0]: an out-of-range index crashes the runner and every later test.
+            guard let button = back.first(where: \.isHittable) ?? back.first else { return XCTFail("no back button") }
+            tap(button)
         }
+    }
+
+    /// Picks an output layout in Settings and leaves the sheet up.
+    private func setLayout(_ layout: String) {
+        tap(app.buttons["Settings"].firstMatch)
+        tap(button(containing: "Files & Storage"))
+        tap(button(containing: "Output Layout"))
+        tap(app.buttons[layout])
     }
 
     /// Back to the Downloads list. A tap that lands while the toolbar is still changing (after Done,
@@ -367,7 +379,7 @@ final class SwiftNZBUITests: XCTestCase {
 
     /// Pushes every finished download, from the Show All row under Finished.
     private func openFinished() {
-        let showAll = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show All'")).firstMatch
+        let showAll = app.buttons.matching(NSPredicate(format: "label == 'Show All Finished'")).firstMatch
         XCTAssertTrue(showAll.waitForExistence(timeout: 5))
         if !showAll.isHittable { app.swipeUp() }
         tap(showAll)
