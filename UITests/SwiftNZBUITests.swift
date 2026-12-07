@@ -138,6 +138,16 @@ final class SwiftNZBUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["02-track.bin"].exists)
     }
 
+    /// An NZB titled ".." used to make its folder "complete/..", which is Documents itself: the
+    /// files landed among the app's own folders and the job listed all of Documents.
+    func test7ZDotDotTitleStaysInItsOwnFolder() {
+        importNZB("dotdot")
+        tap(finishedRow(".."), timeout: 30)
+        XCTAssertTrue(app.staticTexts["dotdot.bin"].waitForExistence(timeout: 10))
+        let foreign = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '.nzb' OR label ENDSWITH '.json'"))
+        XCTAssertEqual(foreign.count, 0, "the job lists files from outside its own folder")
+    }
+
     /// Deleting the job the detail column shows clears the selection, so the column returns to its
     /// placeholder. Wide screens only: on a compact one the detail is not on screen with the list.
     func test8DeletingTheShownJobClearsTheDetail() throws {
@@ -346,6 +356,9 @@ final class SwiftNZBUITests: XCTestCase {
         closeSettings()
         XCTAssertTrue(app.staticTexts["Welcome to SwiftNZB"].waitForExistence(timeout: 5))
         XCTAssertFalse(finishedRow("small").exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Welcome to SwiftNZB"].waitForExistence(timeout: 10), "the deleted server came back after a relaunch")
     }
 
     // MARK: - Steps

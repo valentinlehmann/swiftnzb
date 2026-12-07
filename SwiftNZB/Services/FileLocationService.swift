@@ -82,10 +82,17 @@ struct FileLocationService {
         return values?.volumeAvailableCapacityForImportantUsage
     }
 
+    /// A folder name from an untrusted NZB title or file name.
     func sanitized(_ name: String) -> String {
         let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|")
-        let cleaned = name.components(separatedBy: illegal).joined(separator: "_")
+        var cleaned = name.components(separatedBy: illegal).joined(separator: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        // No "." or "..": "complete/.." is Documents itself, so a job named ".." moved its files over
+        // the app's own folders. Leading dots go too, so a name can't be hidden.
+        while cleaned.hasPrefix(".") { cleaned.removeFirst() }
+        // A name is at most 255 bytes; a longer one failed every move and the files were lost.
+        // Bytes, not Characters, and room left for a " (2)" suffix.
+        while cleaned.utf8.count > 200 { cleaned.removeLast() }
         return cleaned.isEmpty ? "Download" : cleaned
     }
 }

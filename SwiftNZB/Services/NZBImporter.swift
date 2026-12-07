@@ -104,7 +104,9 @@ private final class NZBParser: NSObject, XMLParserDelegate {
             currentGroups = []
             currentSegments = []
         case "segment":
-            currentSegmentBytes = Int(attributeDict["bytes"] ?? "") ?? 0
+            // Untrusted: two segments of Int.max made every byte total overflow and crash the import.
+            // Real segments are around a megabyte; 1 GiB leaves no total that can overflow.
+            currentSegmentBytes = min(max(0, Int(attributeDict["bytes"] ?? "") ?? 0), 1 << 30)
             currentSegmentNumber = Int(attributeDict["number"] ?? "") ?? (currentSegments.count + 1)
         case "meta":
             currentMetaType = attributeDict["type"]
