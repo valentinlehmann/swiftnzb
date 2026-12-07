@@ -121,7 +121,7 @@ final class AddServerViewModel {
             maxConnections: 1
         )
         if let failure = await ServerProbe.test(config) {
-            testState = .failure(failure)
+            testState = .failure(failure.reason)
         } else {
             testState = .success
         }
