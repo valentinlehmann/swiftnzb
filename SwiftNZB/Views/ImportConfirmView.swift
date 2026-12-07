@@ -40,7 +40,7 @@ struct ImportConfirmView: View {
                 } header: {
                     Text("Name")
                 } footer: {
-                    Text("Names the download and its folder in the Files app.")
+                    Text("Also used as the folder name.")
                 }
 
                 Section {
@@ -52,11 +52,11 @@ struct ImportConfirmView: View {
                                 .foregroundStyle((freeAfterBytes ?? 0) < lowSpaceThreshold ? Color.red : Color.secondary)
                         }
                         if (freeAfterBytes ?? 0) < 0 {
-                            Label("This download is bigger than the space left on the device.",
+                            Label("Not enough storage for this download.",
                                   systemImage: "exclamationmark.triangle.fill")
                                 .font(.caption).foregroundStyle(.red)
                         } else if (freeAfterBytes ?? 0) < lowSpaceThreshold {
-                            Label("Low on space. Extraction needs room beyond the download itself.",
+                            Label("Storage is low. Extraction needs extra space.",
                                   systemImage: "exclamationmark.triangle")
                                 .font(.caption).foregroundStyle(.orange)
                         }
@@ -80,7 +80,7 @@ struct ImportConfirmView: View {
                     fileSelection
                 }
             }
-            .navigationTitle("Add to Queue")
+            .navigationTitle("Add Download")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

@@ -25,7 +25,7 @@ struct PostProcessingSettingsView: View {
             Section {
                 Toggle("Verify & Repair with PAR2", isOn: par2Enabled)
             } footer: {
-                Text("PAR2 recovery files find damaged and missing pieces and rebuild them, so a download with holes in it can still finish intact.")
+                Text("Uses PAR2 files to find and repair damaged or missing data.")
             }
 
             Section {
@@ -33,7 +33,7 @@ struct PostProcessingSettingsView: View {
                 Toggle("Delete Archives After Extraction", isOn: $settingsStore.settings.deleteArchivesAfterExtract)
                     .disabled(!settingsStore.settings.unrarEnabled)
             } footer: {
-                Text("Posts usually arrive as a set of RAR volumes. SwiftNZB unpacks them into the completed folder, and deletes the volumes afterwards if you let it.")
+                Text("Extracts RAR archives into the download's folder.")
             }
         }
         .navigationTitle("Post-Processing")

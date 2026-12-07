@@ -83,7 +83,7 @@ struct DownloadsView: View {
             }
             Button("Keep Downloading", role: .cancel) { cancelCandidate = nil }
         } message: {
-            Text("SwiftNZB deletes the partly downloaded files.")
+            Text("Downloaded parts will be deleted.")
         }
     }
 
@@ -108,7 +108,7 @@ struct DownloadsView: View {
             ContentUnavailableView {
                 Label("Welcome to SwiftNZB", systemImage: "arrow.down.circle")
             } description: {
-                Text("Add your Usenet server, then import an NZB to start downloading.")
+                Text("Add a server, then add an NZB file.")
             } actions: {
                 Button("Add Server") { showingAddServer = true }
                     .buttonStyle(.glassProminent)
@@ -123,9 +123,9 @@ struct DownloadsView: View {
             Label("No Downloads", systemImage: "tray.and.arrow.down")
         } description: {
             if isOutOfFreeDownloads {
-                Text("You have used your 10 free downloads. SwiftNZB Pro removes the limit. Everything you already downloaded stays where it is.")
+                Text("You've used your 10 free downloads. Get SwiftNZB Pro for unlimited downloads.")
             } else {
-                Text("Import an NZB file to start downloading.")
+                Text("Add an NZB file to start downloading.")
             }
         } actions: {
             if isOutOfFreeDownloads {
@@ -212,7 +212,7 @@ struct DownloadsView: View {
         .searchable(text: $query, prompt: "Search downloads")
         .safeAreaInset(edge: .bottom) {
             if manager.isWaitingForNetwork {
-                Label("Waiting for network…", systemImage: "wifi.exclamationmark")
+                Label("Waiting for Network…", systemImage: "wifi.exclamationmark")
                     .font(.caption)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .glassEffect(.regular, in: .capsule)

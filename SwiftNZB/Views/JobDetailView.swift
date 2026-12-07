@@ -60,7 +60,7 @@ struct JobDetailView: View {
                 Button("Cancel Download", role: .destructive) { manager.cancel(jobID) }
                 Button("Keep Downloading", role: .cancel) {}
             } message: {
-                Text("SwiftNZB deletes the partly downloaded files.")
+                Text("Downloaded parts will be deleted.")
             }
             .alert("Archive Password", isPresented: $askingForPassword) {
                 TextField("Password", text: $passwordInput)
@@ -71,7 +71,7 @@ struct JobDetailView: View {
                 }
                 Button("Cancel", role: .cancel) { passwordInput = "" }
             } message: {
-                Text("This archive needs a password. Indexer NZBs usually carry one, this one didn't.")
+                Text("Enter the password for this archive.")
             }
         } else {
             ContentUnavailableView("Download Removed", systemImage: "tray")
@@ -105,7 +105,7 @@ struct JobDetailView: View {
             if job.status == .completed {
                 StatRow("Size", Format.bytes(job.totalBytes))
                 if let completedAt = job.completedAt {
-                    LabeledContent("Finished") {
+                    LabeledContent("Date") {
                         Text(completedAt.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
