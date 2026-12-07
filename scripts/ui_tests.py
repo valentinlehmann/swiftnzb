@@ -13,7 +13,7 @@ and write there, and not inside your home folder.
   scripts/ui_tests.py --sim "iPhone 17e"
   scripts/ui_tests.py --only /SwiftNZBUITests/test3PauseResumeCancel
 """
-import argparse, glob, json, os, subprocess, sys, tempfile
+import argparse, glob, json, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -26,6 +26,8 @@ def test_simulators(names):
     """A freshly erased "<name> (UI Tests)" clone of each named model, created on first use."""
     devices = [dict(d, runtime=r) for r, ds in json.loads(simctl("list", "devices", "available", "-j"))
                ["devices"].items() for d in ds]
+    # Oldest runtime first, so a name on several runtimes resolves to the newest (the app needs iOS 26).
+    devices.sort(key=lambda d: [int(n) for n in re.findall(r"\d+", d["runtime"].rsplit(".", 1)[-1])])
     by_name = {d["name"]: d for d in devices}
     udids = []
     for name in names:
