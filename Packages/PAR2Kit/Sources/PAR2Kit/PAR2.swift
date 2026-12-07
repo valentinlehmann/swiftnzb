@@ -284,10 +284,8 @@ public final class PAR2Job {
         }
 
         // Write recovered blocks back to disk.
-        for j in 0..<m {
-            if !writeBlock(globalIndex: missingIndices[j], words: rhs[j]) {
-                return .failed(reason: "Couldn't write a rebuilt block.")
-            }
+        for j in 0..<m where !writeBlock(globalIndex: missingIndices[j], words: rhs[j]) {
+            return .failed(reason: "Couldn't write a rebuilt block.")
         }
 
         // Safety net: a correct repair must make every file's MD5 match.

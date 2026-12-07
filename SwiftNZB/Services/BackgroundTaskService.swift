@@ -10,7 +10,8 @@
 //
 
 import Foundation
-import BackgroundTasks
+// BGTask is not yet marked Sendable; the handler hands it to the main actor once and never shares it.
+@preconcurrency import BackgroundTasks
 import UIKit
 
 @MainActor
@@ -27,7 +28,9 @@ final class BackgroundTaskService {
     /// the handler on a background queue, so we immediately hop to the main actor (all of our
     /// state — SettingsStore, DownloadManager — is main-actor isolated).
     func registerHandlers() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.processingIdentifier, using: nil) { task in
+        // @Sendable: the scheduler calls this on a background queue. Unmarked, Swift 6 would treat
+        // a closure written here as main-actor isolated and trap on that call.
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.processingIdentifier, using: nil) { @Sendable task in
             guard let processing = task as? BGProcessingTask else { task.setTaskCompleted(success: false); return }
             Task { @MainActor in Self.shared.handleProcessing(processing) }
         }
@@ -69,7 +72,9 @@ final class BackgroundTaskService {
             // be sustained under suspension, so this mostly ensures state is progressed/persisted.
             await DownloadManager.shared.backgroundNudge()
         }
-        task.expirationHandler = {
+        // Called on a background queue, like the launch handler: @Sendable keeps Swift 6 from
+        // treating it as main-actor isolated.
+        task.expirationHandler = { @Sendable in
             work.cancel()
             Task { @MainActor in await DownloadManager.shared.flushForSuspension() }
         }

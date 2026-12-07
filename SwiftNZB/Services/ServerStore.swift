@@ -23,6 +23,8 @@ final class ServerStore {
 
     private init() {
         load()
+        // A singleton that lives as long as the app, so the observer never needs removing.
+        // swiftlint:disable:next discarded_notification_center_observer
         NotificationCenter.default.addObserver(
             forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
             object: kvs, queue: .main
