@@ -11,6 +11,12 @@ struct BackgroundSettingsView: View {
     var body: some View {
         Form {
             Section {
+                Toggle("Notify When a Download Ends", isOn: $settingsStore.settings.notifyOnFinish)
+            } footer: {
+                Text("Get notified when a download finishes or fails while SwiftNZB isn't open.")
+            }
+
+            Section {
                 Toggle("Keep Screen Awake", isOn: $settingsStore.settings.keepScreenAwakeWhileDownloading)
                     .onChange(of: settingsStore.settings.keepScreenAwakeWhileDownloading) {
                         DownloadManager.shared.refreshIdleTimer()
@@ -20,15 +26,9 @@ struct BackgroundSettingsView: View {
             }
 
             Section {
-                Toggle("Notify When a Download Ends", isOn: $settingsStore.settings.notifyOnFinish)
-            } footer: {
-                Text("Sends a notification when a download finishes or fails while you are somewhere else. Nothing is sent while SwiftNZB is on screen.")
-            }
-
-            Section {
                 Toggle("Only When Charging", isOn: $settingsStore.settings.requireExternalPowerForBackground)
             } footer: {
-                Text("Background resume only runs while the device is charging. Turn this off to let it run on battery too.")
+                Text("Resume downloads in the background only while charging.")
             }
 
             Section {
@@ -36,10 +36,10 @@ struct BackgroundSettingsView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("How background downloading works")
+                Text("Background Downloads")
             }
         }
-        .navigationTitle("Background")
+        .navigationTitle("Background & Notifications")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

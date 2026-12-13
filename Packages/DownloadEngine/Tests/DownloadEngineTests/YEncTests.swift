@@ -131,6 +131,16 @@ struct YEncTests {
         }
     }
 
+    @Test func nonASCIINames() throws {
+        let data = Data([1, 2, 3])
+        let utf8 = try YEncDecoder.decode(bodyLines: TestYEnc.singlePart(data, name: "Grüße – ありがとう.nfo"))
+        #expect(utf8.header.name == "Grüße – ありがとう.nfo")
+        // An old Latin-1 name isn't valid UTF-8 and still comes through.
+        var lines = TestYEnc.singlePart(data, name: "Gr")
+        lines[0] += Data([0xFC, 0x65])   // "üe" in Latin-1
+        #expect(try YEncDecoder.decode(bodyLines: lines).header.name == "Grüe")
+    }
+
     @Test func emptyNameOmitted() throws {
         let data = Data([1, 2, 3, 4, 5])
         let lines = TestYEnc.singlePart(data, name: "a.bin")

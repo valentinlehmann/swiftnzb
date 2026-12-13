@@ -12,14 +12,25 @@ struct JobRowView: View {
     var bytesPerSecond: Int = 0
 
     var body: some View {
+        // A Label, as the finished rows are, so every title in the list starts at the same x. The
+        // icon is the status (a paused row used to add a "Paused" chip with the same glyph).
+        Label {
+            content
+        } icon: {
+            Image(systemName: job.status.systemImage)
+                .foregroundStyle(job.status.tint)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .padding(.vertical, 4)
+        // One element for VoiceOver (name, status, progress) instead of four separate fragments.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(job.name), \(Text(job.status.title)), \(Format.percent(job.progress))"))
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(job.name)
-                    .font(.headline)
-                    .lineLimit(1)
-                Spacer()
-                StatusChip(status: job.status)
-            }
+            Text(job.name)
+                .lineLimit(1)
 
             ProgressView(value: job.progress)
                 .tint(job.status.tint)
@@ -35,7 +46,6 @@ struct JobRowView: View {
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 4)
     }
 
     @ViewBuilder

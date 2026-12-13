@@ -61,7 +61,7 @@ struct ServersSettingsView: View {
                         }
                     }
                 } footer: {
-                    Text("Preselected when you add a download. Picking a different one in the add sheet updates this.")
+                    Text("Used for new downloads.")
                 }
             }
         }

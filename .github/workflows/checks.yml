@@ -1,0 +1,19 @@
+name: checks
+# Lint and the package tests on every pull request. They need no simulator and no signing, so they
+# run in a few minutes; the UI tests (scripts/ui_tests.py) stay a local, before-merge step.
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - run: brew install swiftlint
+      - run: scripts/lint.sh --reporter github-actions-logging
+      - run: swift test --package-path Packages/DownloadEngine
+      - run: swift test --package-path Packages/PAR2Kit
+      - run: swift test --package-path Packages/PurchasePolicy

@@ -13,10 +13,7 @@ struct SwiftNZBApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .task {
-                    DownloadManager.shared.start()
-                    Entitlements.shared.start()
-                }
+                .task { Entitlements.shared.start() }
                 .onOpenURL { url in
                     if url.isFileURL { ImportCoordinator.shared.handle(url: url) }
                 }
@@ -51,6 +48,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // shortly after launch, and are lost if nothing is listening. That is how an offer code
         // redeemed in the App Store reaches the app at all.
         PurchaseStore.shared.start()
+        // Before the first frame: from a `.task` the list drew once empty ("No Downloads") and then
+        // faded to the restored queue on every cold launch.
+        DownloadManager.shared.start()
         return true
     }
 }

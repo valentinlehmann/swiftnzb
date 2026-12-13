@@ -6,7 +6,7 @@
 import Foundation
 import Observation
 
-/// Holds the selected top-level section so imports / deep links can route the shell.
+/// App-wide navigation state, so imports and deep links can route the one screen there is.
 @MainActor
 @Observable
 final class AppRouter {
@@ -21,27 +21,19 @@ final class AppRouter {
         #endif
     }()
 
-    var section: AppSection = {
+    /// The Settings sheet. An import closes it, or its confirm sheet would have nowhere to show.
+    var isShowingSettings: Bool = {
         #if DEBUG
-        // Lets the screenshot lane open straight onto a tab: `simctl launch … -startSection
-        // history`. Foundation maps `-key value` launch arguments into UserDefaults, so this needs
+        // Lets the screenshot lane open straight onto Settings: `simctl launch … -startSection
+        // settings`. Foundation maps `-key value` launch arguments into UserDefaults, so this needs
         // no argument parsing. Compiled out of Release, so it cannot ship.
-        if let raw = UserDefaults.standard.string(forKey: "startSection"),
-           let section = AppSection(rawValue: raw) {
-            return section
-        }
+        return UserDefaults.standard.string(forKey: "startSection") == "settings"
+        #else
+        return false
         #endif
-        return .queue
     }()
-    /// Navigation stack per section, so a deep link ("your download finished") can push the job's
-    /// own screen instead of dropping the user on a list to go find it.
-    var paths: [AppSection: [UUID]] = [:]
+    /// The job the Downloads split view shows: beside the list on a wide display, pushed on a narrow one.
+    var selection: UUID?
 
     private init() {}
-
-    /// Switch to `section` and open `jobID` there.
-    func show(_ jobID: UUID, in section: AppSection) {
-        self.section = section
-        paths[section] = [jobID]
-    }
 }

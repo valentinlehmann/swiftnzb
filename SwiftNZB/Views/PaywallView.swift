@@ -80,7 +80,9 @@ struct PaywallView: View {
         .toolbar {
             if isModal {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(entitlements.isPro ? "Done" : "Not Now") { dismiss() }
+                    // The system Close button, as on Settings: text-only items pin a bar on iPhone
+                    // Duo's outer display, and there is nothing to confirm here either way.
+                    Button(role: .close) { dismiss() }
                 }
             }
         }
@@ -92,6 +94,7 @@ struct PaywallView: View {
         Section {
             VStack(spacing: 6) {
                 Image(systemName: reason == .limitReached ? "checkmark.circle" : "infinity")
+                    .accessibilityHidden(true)   // decorative; the title below says it
                     .font(.largeTitle)
                     .foregroundStyle(reason == .limitReached ? Color.green : Color.accentColor)
                 Text(reason == .limitReached
@@ -114,7 +117,7 @@ struct PaywallView: View {
         Section {
             feature("Unlimited downloads")
             feature("Everything else stays exactly as it is")
-            feature("One purchase covers all your devices")
+            feature("Works on all your devices")
         }
     }
 
@@ -174,7 +177,7 @@ struct PaywallView: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
-    /// Same numbers as `StatusChip`, so the two capsules in the app look identical.
+    /// The one capsule in the app.
     private var bestValueChip: some View {
         Text("Best value")
             .font(.caption2.weight(.semibold))
@@ -221,7 +224,7 @@ struct PaywallView: View {
                 Task { await purchases.loadProducts() }
             }
         } footer: {
-            Text("The App Store did not return the prices. Check your connection and try again.")
+            Text("Couldn't load prices. Check your connection and try again.")
         }
     }
 
@@ -250,7 +253,7 @@ struct PaywallView: View {
         if purchases.activeProduct == .lifetime, purchases.hasActiveSubscription {
             return "Lifetime is yours for good. Your subscription is still active and still billing, so cancel it under Manage Subscription."
         }
-        return "Thanks. Downloads are unlimited on every device signed in to your Apple Account."
+        return "Unlimited downloads on all devices using this Apple Account."
     }
 
     // MARK: - Actions

@@ -30,6 +30,17 @@ struct FileLocationService {
         incompleteFolder.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
+    /// Where a finished job's files are: the folder recorded when it completed (empty = the shared
+    /// folder of the flat layout), else what `mode` would use today.
+    func outputFolder(for job: DownloadJob, mode: FolderMode) -> URL {
+        guard let relative = job.completedFolderRelativePath else { return completedDirectory(for: job, mode: mode) }
+        // Flat-layout jobs finished before the shared folder was recorded as "" carry its own name,
+        // which would point at complete/complete.
+        let legacyShared = relative == completeFolder.lastPathComponent
+            && !FileManager.default.fileExists(atPath: completeFolder.appendingPathComponent(relative).path)
+        return relative.isEmpty || legacyShared ? completeFolder : completeFolder.appendingPathComponent(relative, isDirectory: true)
+    }
+
     /// Destination folder for a completed job, honoring the folder-mode preference.
     func completedDirectory(for job: DownloadJob, mode: FolderMode) -> URL {
         switch mode {
@@ -37,6 +48,15 @@ struct FileLocationService {
         case .perJobSubfolder:
             return completeFolder.appendingPathComponent(sanitized(job.name), isDirectory: true)
         }
+    }
+
+    /// The Files app's link to a folder in the app container. `shareddocuments:` is the scheme Files
+    /// answers to for a path inside a sharing-enabled container, which is where downloads live
+    /// (`UIFileSharingEnabled`).
+    func filesAppURL(for folder: URL) -> URL? {
+        guard var components = URLComponents(url: folder, resolvingAgainstBaseURL: false) else { return nil }
+        components.scheme = "shareddocuments"
+        return components.url
     }
 
     func ensureBaseFolders() {
@@ -62,10 +82,17 @@ struct FileLocationService {
         return values?.volumeAvailableCapacityForImportantUsage
     }
 
+    /// A folder name from an untrusted NZB title or file name.
     func sanitized(_ name: String) -> String {
         let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|")
-        let cleaned = name.components(separatedBy: illegal).joined(separator: "_")
+        var cleaned = name.components(separatedBy: illegal).joined(separator: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        // No "." or "..": "complete/.." is Documents itself, so a job named ".." moved its files over
+        // the app's own folders. Leading dots go too, so a name can't be hidden.
+        while cleaned.hasPrefix(".") { cleaned.removeFirst() }
+        // A name is at most 255 bytes; a longer one failed every move and the files were lost.
+        // Bytes, not Characters, and room left for a " (2)" suffix.
+        while cleaned.utf8.count > 200 { cleaned.removeLast() }
         return cleaned.isEmpty ? "Download" : cleaned
     }
 }

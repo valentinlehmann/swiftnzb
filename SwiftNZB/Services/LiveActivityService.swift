@@ -8,7 +8,8 @@
 //
 
 import Foundation
-import ActivityKit
+// ActivityKit's Activity is not yet marked Sendable; its update/end are safe to call from a Task.
+@preconcurrency import ActivityKit
 
 @MainActor
 final class LiveActivityService {
@@ -17,6 +18,9 @@ final class LiveActivityService {
     private var activity: Activity<DownloadActivityAttributes>?
 
     private init() {}
+
+    /// The job the activity shows, which need not be the one running (paused, waiting for network).
+    var jobID: String? { activity?.attributes.jobID }
 
     var isAvailable: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 

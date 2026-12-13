@@ -63,7 +63,7 @@ Technical (all handled in the repo — verify before each submission):
 - [ ] All three in-app purchases are **Ready to Submit** *and attached to this version's
       submission*. Missing Metadata is usually a missing subscription-group localization or a
       missing review screenshot.
-- [ ] The purchase screen is reachable **without spending free downloads**: Settings → SwiftNZB
+- [ ] The purchase screen is reachable **without spending free downloads**: the gear (Settings) → SwiftNZB
       Pro, and from the welcome screen's top-right button before a server exists. Guideline
       2.1(b) — a reviewer who cannot find the purchases rejects the build.
 - [ ] **Demo credentials and the demo NZB are added by hand in App Store Connect, last.**
@@ -116,14 +116,14 @@ it, and a broken demo equals a "could not review" rejection).
 >    verifies the connection).
 >    Host: <HOST> — Port: 563 — SSL: on — Username: <USER> — Password: <PASS>
 > 2. Open the attached demo file "swiftnzb-review-demo.nzb" (e.g. AirDrop/Files → share →
->    SwiftNZB, or the + button on the Queue tab) and tap "Add".
+>    SwiftNZB, or the + button at the top right of Downloads) and tap "Add".
 > 3. The download runs with a Live Activity on the Lock Screen / Dynamic Island; when it
 >    finishes, the file is verified (PAR2), extracted (RAR), and appears in the Files app
 >    under "On My iPhone → SwiftNZB". The demo file contains test data created by us.
 
 ## 5. Screenshots
 
-- Show: Queue with the active download + Live Activity, the import sheet, Settings/server
+- Show: Downloads with the active download + Live Activity, the import sheet, Settings/server
   screen, History, the result in Files.
 - Every visible job/file name must be unimpeachable: use the demo payload names, e.g.
   `project-backup-2026.rar`, `holiday-photos.zip`, `ubuntu-24.04-desktop-amd64.iso`,
@@ -142,7 +142,7 @@ it, and a broken demo equals a "could not review" rejection).
 | Metadata rejection (2.3) | Usually a keyword or screenshot; fix the specific item, don't argue. |
 | 3.1.1 own unlock mechanism | Only StoreKit unlocks Pro. Coupons are Apple offer codes, not licence keys or an in-app code field. Point to Restore Purchases and Redeem Code on the purchase screen. |
 | 3.1.2 subscription information | The purchase screen shows each plan's name, duration, full renewal price from `product.displayPrice`, auto-renewal wording, Restore, and links to the privacy policy and Apple's standard EULA. Screenshot it in the reply; fix the one missing element rather than arguing. |
-| 2.1(b) "in-app purchases could not be found" | The screen is Settings → SwiftNZB Pro and needs no free downloads spent; before a server exists it is the top-right button on the welcome screen. Verify all three products are attached to this version and none sits in Missing Metadata. |
+| 2.1(b) "in-app purchases could not be found" | The screen is the gear (Settings, top left) → SwiftNZB Pro and needs no free downloads spent; before a server exists it is the top-right button on the welcome screen. Verify all three products are attached to this version and none sits in Missing Metadata. |
 | 3.1.2(a) bait-and-switch / removing paid functionality | 1.0 was free, so nothing purchased was removed. Pre-paywall installs keep unlimited downloads permanently, decided from the Apple-signed `AppTransaction.originalAppVersion`; everyone else gets 10 free downloads first. The release notes say so. |
 | 2.3.2 metadata mismatch | The description states the free-download count and that Pro is a purchase. Keep that number identical to `FreeTier.limit` in `Packages/PurchasePolicy`. |
 | 3.1.3(b) steering to other purchase paths | Nothing in the app or the metadata links to a purchase route outside in-app purchase; the only external links are the privacy policy and Apple's EULA. |
@@ -233,7 +233,7 @@ Two different images, and only the first is required:
   flattened, no rounded corners. Only needed to promote a purchase on the product page or in the
   payment sheet. Skip it for now.
 
-For the review screenshot, use the **pushed** purchase screen (Settings → SwiftNZB Pro), not the
+For the review screenshot, use the **pushed** purchase screen (gear → SwiftNZB Pro, inside the Settings sheet), not the
 sheet: the sheet is `.presentationSizing(.form)`, so a screenshot of it shows a dimmed queue
 behind, while the pushed version fills the screen, lists all three plans with their prices, and is
 exactly the path the review notes tell the reviewer to tap. The same screenshot is acceptable for
@@ -265,7 +265,7 @@ Review notes, same text for all three:
 
 > SwiftNZB is free for the first 10 completed downloads; after that, adding a new download requires
 > SwiftNZB Pro. All three products unlock the same thing, unlimited downloads. The purchase screen
-> is the Settings tab, then SwiftNZB Pro, and it can be opened at any time without using up free
+> is the gear button at the top left of the main screen, then SwiftNZB Pro, and it can be opened at any time without using up free
 > downloads. Before a Usenet server is configured it is also reachable from the "SwiftNZB Pro"
 > button at the top right of the welcome screen.
 

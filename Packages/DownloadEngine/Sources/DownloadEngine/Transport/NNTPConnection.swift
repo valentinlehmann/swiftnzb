@@ -29,6 +29,8 @@ actor NNTPConnection {
     private var lineQueue: [Data] = []
     private var lineCursor = 0
     private(set) var isClosed = false
+    /// When the last bytes arrived (or a command went out), for the engine's stall timeout.
+    private(set) var lastActivity = ContinuousClock.now
     /// Shared across the job's connections so the cap throttles aggregate throughput.
     private let rateLimiter: RateLimiter?
 
@@ -126,6 +128,7 @@ actor NNTPConnection {
         guard Self.isValidMessageID(messageID) else {
             throw NNTPError.articleUnavailable(code: 430)
         }
+        lastActivity = .now
         try await send("BODY <\(messageID)>")
         let status = try await readStatus()
         switch status.code {
@@ -160,7 +163,17 @@ actor NNTPConnection {
 
     // MARK: - Auth
 
+    /// A line break in a user name or password would end the AUTHINFO command early and send the
+    /// rest to the server as a command of its own.
+    static func isValidCredential(_ value: String) -> Bool {
+        // Scalars, not Characters: "\r\n" is one Character and equals neither "\r" nor "\n".
+        !value.unicodeScalars.contains { $0 == "\r" || $0 == "\n" }
+    }
+
     private func authenticate(user: String, password: String?) async throws {
+        guard Self.isValidCredential(user), password.map(Self.isValidCredential) ?? true else {
+            throw NNTPError.authenticationFailed(0)
+        }
         try await send("AUTHINFO USER \(user)")
         let r1 = try await readStatus()
         if r1.code == 281 { return }                 // accepted, no password needed
@@ -194,13 +207,21 @@ actor NNTPConnection {
         return status
     }
 
+    /// Far above any real article (a yEnc part is about 1 MB); a server that keeps sending without the
+    /// terminator would otherwise grow this until iOS ends the app.
+    static let maxBodyBytes = 64 * 1024 * 1024
+
     private func readBodyLines() async throws -> [Data] {
         var lines: [Data] = []
+        var total = 0
         while true {
             let raw = try await nextLine()
             switch NNTP.processBodyLine(raw) {
             case .terminator: return lines
-            case .content(let content): lines.append(content)
+            case .content(let content):
+                total += content.count + 2       // the CRLF too, or endless empty lines never trip it
+                guard total <= Self.maxBodyBytes else { throw NNTPError.protocolError("article too large") }
+                lines.append(content)
             }
         }
     }
@@ -223,6 +244,7 @@ actor NNTPConnection {
     private func receiveChunk() async throws -> Data {
         let data = try await rawReceive()
         // Throttle aggregate throughput against the shared bucket (no-op when unlimited).
+        lastActivity = .now   // before the throttle: time spent waiting for it isn't a stall
         await rateLimiter?.take(data.count)
         return data
     }
