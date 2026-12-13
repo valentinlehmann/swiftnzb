@@ -14,6 +14,7 @@ struct CheckboxView: View {
 
     var body: some View {
         Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
+            .accessibilityHidden(true)   // the row carries the selected trait
             .font(.title3)
             .foregroundStyle(isChecked ? Color.accentColor : Color.secondary)
             .contentTransition(.symbolEffect(.replace))

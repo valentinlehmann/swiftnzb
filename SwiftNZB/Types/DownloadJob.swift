@@ -28,6 +28,9 @@ struct DownloadJob: Codable, Identifiable, Hashable, Sendable {
     var completedFolderRelativePath: String?
     /// RAR password from the NZB's `<head><meta type="password">`, used when extracting.
     var password: String?
+    /// Top-level names this job put in its output folder. Only the flat layout needs them: its shared
+    /// folder holds every job's output, and nothing else ties a file there to the job that made it.
+    var outputNames: [String]?
 
     /// The download's actual payload — everything except PAR2 recovery data.
     var payloadFiles: [NZBFileSummary] { files.filter { $0.kind != .parity } }
@@ -80,5 +83,6 @@ struct DownloadJob: Codable, Identifiable, Hashable, Sendable {
         assignedServerID = try c.decodeIfPresent(UUID.self, forKey: .assignedServerID)
         completedFolderRelativePath = try c.decodeIfPresent(String.self, forKey: .completedFolderRelativePath)
         password = try c.decodeIfPresent(String.self, forKey: .password)
+        outputNames = try c.decodeIfPresent([String].self, forKey: .outputNames)
     }
 }

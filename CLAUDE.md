@@ -35,6 +35,15 @@ xcodebuild -project SwiftNZB.xcodeproj -scheme SwiftNZB \
   swift test` (likewise PAR2Kit). This is a deliberate deviation from iobs (which has no
   packages); the protocol/decoder/Reed-Solomon math demands isolated tests.
 - Treat `** BUILD SUCCEEDED **` as success.
+- **Lint:** `scripts/lint.sh` (SwiftLint, rules in `.swiftlint.yml`, `brew install swiftlint`). CI runs it and
+  the package tests on every pull request (`.github/workflows/checks.yml`).
+- **UI tests:** `scripts/ui_tests.py` (iPhone, iPad and iPhone Duo by default, `--sim "<name>"` for others). It
+  starts `scripts/fake_nntp.py` — a local NNTP server serving seeded fixture NZBs, with `@slow` and
+  `@missing` articles for pause/cancel and damage paths — erases dedicated "<name> (UI Tests)"
+  simulators (servers live in iCloud KVS and survive uninstall; the free tier lives in the
+  keychain), runs `UITests/`, and prints taps and seconds per user task. Screenshots of the key
+  screens land in `/tmp/swiftnzb-uitests-*/<device>/` — run on `main` and on a branch for a PR's
+  before/after. No real server, account or free slot is touched.
 
 ## Architecture
 
@@ -129,8 +138,9 @@ SwiftNZBWidgets/             Live Activity (WidgetKit)
   It is also the only way an offer code redeemed outside the app reaches us — the redemption sheet
   hands back no transaction.
 - **The paywall must stay reachable from Settings at all times** (Guideline 2.1(b) — App Review
-  has to find the purchases), and from `OnboardingView`'s toolbar before a server exists, since
-  that screen has no tab bar.
+  has to find the purchases): the Downloads gear opens Settings in every state, so it never moves
+  into a menu. Before a server exists the Downloads welcome state also carries a text
+  "SwiftNZB Pro" toolbar button, because the review notes name it by that label.
 - The widget must never learn about any of this: `DownloadActivityAttributes` stays
   dependency-free, and `SwiftNZBWidgets` links neither `PurchasePolicy` nor StoreKit.
 - Pure policy (slot arithmetic, the cutoff comparison) lives in `Packages/PurchasePolicy` so
@@ -144,8 +154,12 @@ SwiftNZBWidgets/             Live Activity (WidgetKit)
   is auto-extracted at build — don't hand-edit it.
 - **Numbers in SwiftUI `Text("\(int)")` get a locale thousands separator.** For ports, byte
   counts, speeds, connection counts, IDs use `Text(verbatim:)`.
-- `.glassProminent` adds its own padding — size icon controls with a fixed tinted circle
-  (`CircleActionButton`), not frame+padding alone.
+- Screen actions go in the toolbar as `Label`/`Button(_:systemImage:)` items (title + symbol, no
+  text-only buttons): on iPhone Duo the system moves them into the side bar, and a text-only item
+  pins a horizontal bar that costs the outer display a row of height. Don't reach for custom
+  in-content action rows or override bar placement.
+- The Downloads list/detail screen is a `NavigationSplitView` driven by
+  `AppRouter.selection`, so iPhone Duo's inner display and iPad show the job beside the list.
 - Adding a field to any Codable model / payload → use `decodeIfPresent` defaults
   (migration + cross-version safety).
 - `@Observable` + a `didSet` on a stored property is safe: the macro moves the observer onto the
@@ -154,6 +168,11 @@ SwiftNZBWidgets/             Live Activity (WidgetKit)
 - **Downloads only progress in the foreground**, so `DownloadManager.refreshIdleTimer()` holds
   `isIdleTimerDisabled` while a job is active (auto-lock would background the app and suspend the
   sockets). It is driven by `activeJobID`'s `didSet` — don't set `activeJobID` behind its back.
+- A finished job's folder comes from `FileLocationService.outputFolder(for:mode:)` (the folder
+  recorded at completion), never `completedDirectory(for:mode:)` (today's setting). In the flat
+  layout every job shares `complete/`, so what is listed, extracted from or deleted there on one
+  job's behalf is limited to that job's own names (`DownloadJob.outputNames`, else its `files`).
+  Extraction still writes into the shared folder, where a same-named file can be replaced.
 - Dropping a job from history must go through `DownloadManager.forget(where:)`: a failed job keeps
   its partial `.part` files for resume, so removing the record without the working directory
   strands those bytes where no screen can reach them.

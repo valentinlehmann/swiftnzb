@@ -12,6 +12,11 @@ struct SafetyTests {
         #expect(FileAssembler.sanitized("") == "file")
         #expect(FileAssembler.sanitized("../../etc/passwd") == "passwd")
         #expect(FileAssembler.sanitized("/absolute/path.rar") == "path.rar")
+        // 150 Cyrillic letters are 300 bytes; the filesystem allows 255.
+        #expect(FileAssembler.sanitized(String(repeating: "ж", count: 150)).utf8.count == 200)
+        // Cut from the middle, so a long RAR set keeps its volume numbers (PAR2Kit pins the same name).
+        #expect(FileAssembler.sanitized(String(repeating: "あ", count: 80) + ".part02.rar")
+                == String(repeating: "あ", count: 63) + ".part02.rar")
     }
 
     @Test func sanitizeStripsIllegalCharactersAndLeadingDots() {
@@ -33,14 +38,32 @@ struct SafetyTests {
         #expect(!NNTPConnection.isValidMessageID(""))               // empty
     }
 
+    @Test func credentialsWithLineBreaksAreRejected() {
+        #expect(NNTPConnection.isValidCredential("user"))
+        #expect(NNTPConnection.isValidCredential("p@ss word!"))
+        #expect(!NNTPConnection.isValidCredential("user\r\nGROUP alt.x"))   // command injection
+        #expect(!NNTPConnection.isValidCredential("pass\n"))
+    }
+
+    // MARK: - Hostile yEnc headers
+
+    @Test func yEncPartBeginAtIntMinDoesNotCrash() throws {
+        let lines = [Data("=ybegin part=1 total=1 line=128 size=3 name=a.bin".utf8),
+                     Data("=ypart begin=-9223372036854775808 end=3".utf8),
+                     Data([0x6B, 0x6C, 0x6D]),   // "ABC" + 42
+                     Data("=yend size=3 part=1".utf8)]
+        let segment = try YEncDecoder.decode(bodyLines: lines)
+        #expect(segment.fileOffset == 0)
+    }
+
     // MARK: - Scheduler requeue (transient retry budget)
 
-    @Test func schedulerRequeuesUpToBudgetThenStops() async {
+    @Test func schedulerRequeuesUpToBudgetThenStops() async throws {
         let file = FileSpec(id: "f", filename: "a.bin", groups: [],
                             segments: [SegmentSpec(id: "s1", messageID: "m1", byteCount: 10, number: 1)])
         let scheduler = SegmentScheduler(files: [file], resolved: [])
         let item = await scheduler.next()
-        let unwrapped = try! #require(item)
+        let unwrapped = try #require(item)
         // Three requeues succeed; the fourth is refused so a dead segment can't loop forever.
         #expect(await scheduler.requeue(unwrapped) == true)
         #expect(await scheduler.requeue(unwrapped) == true)

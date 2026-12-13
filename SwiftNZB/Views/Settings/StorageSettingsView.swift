@@ -7,6 +7,7 @@ import SwiftUI
 
 struct StorageSettingsView: View {
     @Bindable private var settingsStore = SettingsStore.shared
+    @Environment(\.openURL) private var openURL
 
     private var available: Int64? { FileLocationService.shared.availableCapacityBytes() }
 
@@ -25,15 +26,20 @@ struct StorageSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Output Layout", selection: $settingsStore.settings.folderMode) {
+                Picker("Folder Layout", selection: $settingsStore.settings.folderMode) {
                     ForEach(FolderMode.allCases, id: \.self) { mode in
                         Text(mode.title).tag(mode)
                     }
                 }
+                Button {
+                    if let url = FileLocationService.shared.filesAppURL(for: FileLocationService.shared.completeFolder) { openURL(url) }
+                } label: {
+                    Label("Open in Files", systemImage: "folder")
+                }
             } header: {
-                Text("Completed Downloads")
+                Text("Downloads")
             } footer: {
-                Text("\"Subfolder per download\" keeps each download's files together. \"Single folder\" puts everything in one place. Either way, the files show up in the Files app under \"SwiftNZB\".")
+                Text("Your downloads are in the Files app under SwiftNZB.")
             }
 
             Section {
@@ -48,13 +54,13 @@ struct StorageSettingsView: View {
             } header: {
                 Text("Downloads List")
             } footer: {
-                Text("How long a finished download stays in the list. Removing an entry also discards whatever a failed download left half-finished. Files that made it to the Files app are never touched.")
+                Text("How long finished downloads stay in the list. Removing one deletes partial data but never files in the Files app.")
             }
 
             Section {
                 Toggle("Choose Files on Import", isOn: $settingsStore.settings.fileSelectionOnImport)
             } header: {
-                Text("Expert")
+                Text("Advanced")
             } footer: {
                 Text("Shows the file list when you add an NZB, so you can leave parts out. Repair and extraction need every volume and PAR2 file a post carries, so a partial pick usually produces a download you can't open.")
             }
