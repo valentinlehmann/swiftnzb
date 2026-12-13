@@ -1,3 +1,7 @@
-Fixes large downloads quitting during verification. To check a download against its PAR2 files, SwiftNZB held the whole thing in memory at once. Past a few gigabytes iOS ran out and closed the app without warning. Verification now works through the files in small pieces, however large the download.
+Your queue and download history now share one screen. Search includes queued downloads, and you can swipe a failed download to retry it. Tap the gear to open Settings.
 
-A download that stopped this way used to start over every time you opened the app. It now waits under Downloads with everything it had already fetched, so continuing costs no second download. Cancelling during verification also sticks now.
+If your Wi-Fi stays connected but loses internet access, SwiftNZB waits and picks up when you're back online. It also saves progress as you download, so you lose less work if iOS closes the app.
+
+Pause All now sticks when you reopen SwiftNZB. Resume one download and the rest stay paused. The controls on the Lock Screen and in the Dynamic Island now follow what you do in the app.
+
+If a file or folder already exists, SwiftNZB adds a number to the new name and leaves the original alone. If you save everything in one folder, Extract Again now unpacks only the archives for the download you selected.
