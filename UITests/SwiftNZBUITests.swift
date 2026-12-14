@@ -219,12 +219,16 @@ final class SwiftNZBUITests: UITestCase {
         tap(app.buttons["Settings"].firstMatch)
         tap(button(containing: "Network"))
         tap(app.switches["Limit Download Speed"].switches.firstMatch)
-        type("Speed Limit", "7", replacing: true)
+        let limit = app.textFields["Speed Limit"]
+        XCTAssertTrue(limit.waitForExistence(timeout: 5))
+        // The trailing edge, after the "5": Select All does not take in this number field.
+        limit.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        limit.typeText("7")
         // On iPad the number pad is a popover, and the first tap outside it only closes it.
         backToSettingsList()
         backToSettingsList()
         tap(button(containing: "Network"))
-        XCTAssertEqual(app.textFields["Speed Limit"].value as? String, "7")
+        XCTAssertEqual(app.textFields["Speed Limit"].value as? String, "57")
         tap(app.switches["Limit Download Speed"].switches.firstMatch)
         backToSettingsList()
 
