@@ -9,6 +9,7 @@ struct AddServerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: AddServerViewModel
     @State private var confirmingDiscard = false
+    @State private var saveTask: Task<Void, Never>?
     /// True when presented as a sheet (no navigation back button), so a Cancel button is shown.
     /// When pushed (e.g. from Settings), the back button cancels until something is changed.
     private let isModal: Bool
@@ -95,7 +96,7 @@ struct AddServerView: View {
                     ProgressView()
                 } else {
                     Button("Save", systemImage: "checkmark", role: .confirm) {
-                        Task { if await viewModel.commit() { dismiss() } }
+                        saveTask = Task { if await viewModel.commit() { dismiss() } }
                     }
                     .disabled(!viewModel.canSave)
                 }
@@ -114,7 +115,8 @@ struct AddServerView: View {
         // On the Form, not the toolbar button: a dialog hung off a button the system has moved into
         // the overflow menu never presents.
         .confirmationDialog("Discard your changes?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
-            Button("Discard Changes", role: .destructive) { dismiss() }
+            // A new server's Save may still be testing the connection; it must not save afterwards.
+            Button("Discard Changes", role: .destructive) { saveTask?.cancel(); dismiss() }
             Button("Keep Editing", role: .cancel) {}
         }
     }

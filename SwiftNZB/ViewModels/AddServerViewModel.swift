@@ -80,7 +80,7 @@ final class AddServerViewModel {
         guard canSave else { return false }
         if !isEditing && testState != .success {
             await test()
-            guard testState == .success else { return false }
+            guard testState == .success, !Task.isCancelled else { return false }
         }
         save()
         return true
