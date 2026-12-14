@@ -214,33 +214,24 @@ final class SwiftNZBUITests: UITestCase {
         backToSettingsList()
     }
 
-    /// A tap puts the caret after the value, a typed speed limit survives going back, and leaving a
-    /// server with unsaved edits asks first.
+    /// A typed speed limit survives going back, and leaving a server with unsaved edits asks first.
     func testCBTypedSettingsStay() {
         tap(app.buttons["Settings"].firstMatch)
         tap(button(containing: "Network"))
         tap(app.switches["Limit Download Speed"].switches.firstMatch)
-        let limit = app.textFields["Speed Limit"]
-        // The field's leading edge, before the "5": the caret still goes after it.
-        XCTAssertTrue(limit.waitForExistence(timeout: 5))
-        limit.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
-        limit.typeText("7")
+        type("Speed Limit", "7", replacing: true)
         // On iPad the number pad is a popover, and the first tap outside it only closes it.
         backToSettingsList()
         backToSettingsList()
         tap(button(containing: "Network"))
-        XCTAssertEqual(app.textFields["Speed Limit"].value as? String, "57")
+        XCTAssertEqual(app.textFields["Speed Limit"].value as? String, "7")
         tap(app.switches["Limit Download Speed"].switches.firstMatch)
         backToSettingsList()
 
         tap(button(containing: "Servers"))
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fake'")).firstMatch)
-        let port = app.textFields["Port"]
-        let saved = port.value as? String ?? ""
-        // Left of the right-aligned value, past the row's label.
-        port.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
-        port.typeText("9")
-        XCTAssertEqual(port.value as? String, saved + "9")
+        let saved = app.textFields["Port"].value as? String ?? ""
+        type("Port", "9", replacing: true)
         tap(app.buttons["Cancel"])
         // Again on iPad, where the first tap only closed the number pad's popover.
         if !app.buttons["Discard Changes"].waitForExistence(timeout: 2) { tap(app.buttons["Cancel"]) }

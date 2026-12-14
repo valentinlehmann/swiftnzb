@@ -51,15 +51,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Before the first frame: from a `.task` the list drew once empty ("No Downloads") and then
         // faded to the restored queue on every cold launch.
         DownloadManager.shared.start()
-        // A tap into a field puts the caret at the end of its text, not wherever the tap fell: in a
-        // short right-aligned field ("563") the tap usually lands before the value. Long-press still
-        // moves it. Next turn, so the tap's own caret placement has happened first.
-        // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
-        NotificationCenter.default.addObserver(forName: UITextField.textDidBeginEditingNotification,
-                                               object: nil, queue: .main) { note in
-            guard let field = note.object as? UITextField else { return }
-            Task { @MainActor in field.selectedTextRange = field.textRange(from: field.endOfDocument, to: field.endOfDocument) }
-        }
         return true
     }
 }
