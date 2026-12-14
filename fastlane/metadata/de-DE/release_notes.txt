@@ -6,4 +6,4 @@ Wenn du alle Downloads pausierst, bleiben sie auch nach einem Neustart der App p
 
 Gibt es eine Datei oder einen Ordner schon, hängt SwiftNZB eine Nummer an den neuen Namen. Das Original bleibt erhalten. Auch wenn du alles im selben Ordner speicherst, betrifft das erneute Entpacken nur noch die Archive des ausgewählten Downloads.
 
-SwiftNZB fragt jetzt nach, bevor du Änderungen an den Servereinstellungen verwirfst. Verwirfst du einen neuen Server während des Verbindungstests, speichert SwiftNZB ihn auch nach dem Test nicht. Wenn du in ein Textfeld tippst, steht der Cursor am Ende des Textes.
+SwiftNZB fragt jetzt nach, bevor du Änderungen an den Servereinstellungen verwirfst. Verwirfst du einen neuen Server während des Verbindungstests, speichert SwiftNZB ihn auch nach dem Test nicht.
