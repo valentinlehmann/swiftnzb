@@ -5,3 +5,5 @@ If your Wi-Fi stays connected but loses internet access, SwiftNZB waits and pick
 Pause All now sticks when you reopen SwiftNZB. Resume one download and the rest stay paused. The controls on the Lock Screen and in the Dynamic Island now follow what you do in the app.
 
 If a file or folder already exists, SwiftNZB adds a number to the new name and leaves the original alone. If you save everything in one folder, Extract Again now unpacks only the archives for the download you selected.
+
+SwiftNZB now asks before discarding changes to your server settings. If you discard a new server during a connection test, SwiftNZB won't save it when the test finishes. When you tap into a text field, the cursor starts at the end of the text.
