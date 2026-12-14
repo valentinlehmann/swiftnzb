@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
 jobs:
   release:
-    runs-on: macos-latest
+    runs-on: xcode-27   # macos-latest has no Xcode 27; from April 2027 uploads need the iOS 27 SDK (ITMS-90725)
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '27'   # fail rather than fall back to an older SDK
       - run: brew install xcodegen
       - run: xcodegen generate
       - run: bundle install
