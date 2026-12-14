@@ -105,6 +105,27 @@ Engine unit tests run without a simulator:
 ( cd Packages/PAR2Kit && swift test )
 ```
 
+## Store screenshots
+
+Run `scripts/store_screenshots.sh` on a Mac with Xcode, an iOS simulator runtime,
+XcodeGen and Python 3. It builds Debug, creates a temporary iPhone 17, captures Downloads,
+a download in progress and Settings, then deletes that simulator. The app displays sample
+data without contacting a Usenet server. The English PNGs are in `.build/store/raw/`.
+
+For framed images, put `bezel.png` and `background.png` together in `~/Downloads/` or
+`fastlane/screenshot/assets/`. Use a portrait bezel with a transparent screen and a
+background at the final output size (the previous set used 1284 × 2778). The script
+installs Pillow in a local virtual environment and writes opaque PNGs to
+`.build/store/framed/en-US/`. To adjust placement without another build, run
+`scripts/store_screenshots.sh --frame-only --width 0.82`. Width is a fraction of the canvas.
+The phone is centred unless you set a top margin such as `--top 0.08`.
+
+The manual **Store screenshots** GitHub Actions workflow publishes the captures as a
+downloadable artifact. It frames them only if both assets are checked in under
+`fastlane/screenshot/assets/`. Keep private artwork local and reframe downloaded captures
+by placing the raw PNGs in `.build/store/raw/`. Review the images before uploading them
+to App Store Connect. The existing Fastlane screenshots lane remains available for live downloads.
+
 ## Deployment
 
 Signing uses Fastlane **match**. One-time setup: `bundle exec fastlane register_ids`, then

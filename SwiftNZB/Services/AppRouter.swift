@@ -21,6 +21,10 @@ final class AppRouter {
         #endif
     }()
 
+    #if DEBUG && targetEnvironment(simulator)
+    static let usesDemoJobs = isScreenshotRun && UserDefaults.standard.bool(forKey: "demoJobs")
+    #endif
+
     /// The Settings sheet. An import closes it, or its confirm sheet would have nowhere to show.
     var isShowingSettings: Bool = {
         #if DEBUG

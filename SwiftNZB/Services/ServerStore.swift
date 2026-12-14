@@ -22,6 +22,12 @@ final class ServerStore {
     private let kvs = NSUbiquitousKeyValueStore.default
 
     private init() {
+        #if DEBUG && targetEnvironment(simulator)
+        if AppRouter.usesDemoJobs {
+            accounts = [ServerAccount(name: "Usenet", host: "news.example.org")]
+            return
+        }
+        #endif
         load()
         // A singleton that lives as long as the app, so the observer never needs removing.
         // swiftlint:disable:next discarded_notification_center_observer

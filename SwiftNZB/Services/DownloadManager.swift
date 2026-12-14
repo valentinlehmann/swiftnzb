@@ -97,6 +97,20 @@ final class DownloadManager {
         FileLocationService.shared.ensureBaseFolders()
         LiveActivityService.shared.endStaleActivities()   // clear any zombie activity from a prior run
         jobs = JobStore.shared.load()
+        #if DEBUG && targetEnvironment(simulator)
+        // Keep the staged download still, without launching the engine or prompting for notifications.
+        if AppRouter.usesDemoJobs {
+            activeJobID = jobs.first { $0.status == .downloading }?.id
+            if activeJobID != nil {
+                aggregateBytesPerSecond = 24_600_000
+                activeConnections = 20
+            }
+            if UserDefaults.standard.string(forKey: "startSection") == "detail" {
+                AppRouter.shared.selection = activeJobID
+            }
+            return
+        }
+        #endif
         for i in jobs.indices where jobs[i].status.isActive {
             if jobs[i].status == .downloading {
                 jobs[i].status = .queued   // nothing is actually running on a cold launch

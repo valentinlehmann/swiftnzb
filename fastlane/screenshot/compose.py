@@ -1,39 +1,36 @@
 #!/usr/bin/env python3
 """Frame a raw simulator screenshot in the device bezel over the marketing background.
 
-The Mist Blue iPhone 17 bezel has a screen aperture of exactly 1206x2622 at offset (72, 69),
-which is the native iPhone 17 / 17 Pro screenshot size, so the capture drops in 1:1 with no
-resampling. The framed phone is then scaled once to sit on the background with a margin.
-
+The bezel must have a transparent screen surrounded by a continuous frame.
 Apple rejects screenshots carrying an alpha channel, so the result is flattened.
 """
 import argparse, os, sys
 from PIL import Image, ImageDraw
-
-APERTURE = (72, 69, 1206, 2622)   # x, y, w, h — measured from the bezel's alpha channel
-
 
 def compose(shot_path, bezel_path, background_path, out_path, phone_width_frac, top_frac):
     shot = Image.open(shot_path).convert("RGB")
     bezel = Image.open(bezel_path).convert("RGBA")
     bg = Image.open(background_path).convert("RGB")
 
-    ax, ay, aw, ah = APERTURE
+    # Only the transparent region connected to the screen centre belongs to the display.
+    region = bezel.getchannel("A").point(lambda v: 0 if v < 8 else 255)
+    centre = (bezel.width // 2, bezel.height // 2)
+    if region.getpixel(centre):
+        raise ValueError("The bezel must have a transparent screen")
+    ImageDraw.floodfill(region, centre, 128)
+    screen_mask = region.point(lambda v: 255 if v == 128 else 0)
+    ax, ay, right, bottom = screen_mask.getbbox()
+    aw, ah = right - ax, bottom - ay
+    if not ax or not ay or right == bezel.width or bottom == bezel.height:
+        raise ValueError("The screen opening reaches the image edge")
+    if abs((aw / ah) / (shot.width / shot.height) - 1) > .03:
+        raise ValueError(f"Screen opening {aw}x{ah} doesn't match screenshot {shot.size}")
     if shot.size != (aw, ah):
         # Cover the aperture and centre-crop rather than stretch, so nothing skews.
         s = max(aw / shot.width, ah / shot.height)
         shot = shot.resize((round(shot.width * s), round(shot.height * s)), Image.LANCZOS)
         left, top = (shot.width - aw) // 2, (shot.height - ah) // 2
         shot = shot.crop((left, top, left + aw, top + ah))
-
-    # The aperture is a bounding box, but the screen itself is a rounded rectangle, so pasting the
-    # capture as a plain rectangle leaves its square corners sticking out past the bezel. Mask the
-    # paste with the screen's real shape: flood the transparent region that touches the image edge
-    # (everything outside the phone), and whatever transparency is left is the screen.
-    alpha = bezel.split()[-1]
-    region = alpha.point(lambda v: 0 if v < 8 else 255).convert("L")
-    ImageDraw.floodfill(region, (0, 0), 128, thresh=0)
-    screen_mask = region.point(lambda v: 255 if v == 0 else 0).convert("L")
 
     framed = Image.new("RGBA", bezel.size, (0, 0, 0, 0))
     framed.paste(shot, (ax, ay), screen_mask.crop((ax, ay, ax + aw, ay + ah)))

@@ -39,3 +39,5 @@ fastlane/Preview.html
 **/.idea/
 .build/
 fastlane/screenshots/
+
+__pycache__/

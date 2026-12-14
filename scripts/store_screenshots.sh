@@ -1,0 +1,26 @@
+#!/bin/bash
+# With no assets, capture raw images only. Reuse those with --frame-only.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+assets=fastlane/screenshot/assets
+if [[ -z "${CI:-}" && ! -f "$assets/bezel.png" && ! -f "$assets/background.png" ]]; then
+    assets="$HOME/Downloads"
+fi
+derived="$PWD/.build/screenshots"
+if [[ ${1:-} == --frame-only ]]; then
+    shift
+else
+    xcodegen generate
+    xcodebuild -quiet -project SwiftNZB.xcodeproj -scheme SwiftNZB -configuration Debug \
+        -destination 'generic/platform=iOS Simulator' -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO build
+    set -- --app "$derived/Build/Products/Debug-iphonesimulator/SwiftNZB.app" "$@"
+    if [[ ! -f "$assets/bezel.png" || ! -f "$assets/background.png" ]]; then
+        echo "Capturing raw images only. Add bezel.png and background.png to $assets to frame them."
+        exec python3 fastlane/screenshot/store.py --raw-only "$@"
+    fi
+fi
+python=.build/shot-tools/bin/python
+if [[ ! -x "$python" ]]; then python3 -m venv .build/shot-tools; fi
+"$python" -c 'import PIL' 2>/dev/null || "$python" -m pip install Pillow
+exec "$python" fastlane/screenshot/store.py --bezel "$assets/bezel.png" \
+    --background "$assets/background.png" "$@"

@@ -179,7 +179,7 @@ def seed(cont, state, nzb, queue_mode="live"):
     return cont
 
 
-def launch(sim, sect, locale="en_US", language="en"):
+def launch(sim, sect, locale="en_US", language="en", *, demo=False):
     """simctl launch right after a boot often loses a race with SpringBoard, so retry it.
 
     AppleLocale and AppleLanguages are passed as launch arguments, which land in the app's
@@ -192,7 +192,7 @@ def launch(sim, sect, locale="en_US", language="en"):
     subprocess.run(["xcrun", "simctl", "terminate", sim, BUNDLE], capture_output=True)
     for attempt in range(25):
         r = subprocess.run(["xcrun", "simctl", "launch", sim, BUNDLE, "-startSection", sect,
-                            "-AppleLocale", locale, "-AppleLanguages", f"({language})"],
+                            *(["-demoJobs", "YES"] if demo else []), "-AppleLocale", locale, "-AppleLanguages", f"({language})"],
                            capture_output=True, text=True)
         if r.returncode == 0:
             return
