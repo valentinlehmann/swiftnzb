@@ -31,6 +31,10 @@ final class AddServerViewModel {
     var testState: TestState = .idle
 
     private let editingID: UUID?
+    /// The fields as they were opened (with the stored password once loaded), to tell an edit apart.
+    private var baseline: [String] = []
+    private var fields: [String] { [name, host, portText, "\(useSSL)", username, password, maxConnectionsText] }
+    var hasChanges: Bool { fields != baseline }
 
     private func invalidateTest() { if testState != .idle { testState = .idle } }
 
@@ -56,6 +60,7 @@ final class AddServerViewModel {
             password = ""
             maxConnectionsText = "20"
         }
+        baseline = fields
     }
 
     var isEditing: Bool { editingID != nil }
@@ -75,7 +80,7 @@ final class AddServerViewModel {
         guard canSave else { return false }
         if !isEditing && testState != .success {
             await test()
-            guard testState == .success else { return false }
+            guard testState == .success, !Task.isCancelled else { return false }
         }
         save()
         return true
@@ -104,6 +109,7 @@ final class AddServerViewModel {
         if let stored = ServerStore.shared.password(for: id) {
             password = stored
             testState = .idle   // setting password triggers invalidateTest; keep it idle
+            baseline = fields
         }
     }
 

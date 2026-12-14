@@ -8,8 +8,10 @@ import SwiftUI
 struct AddServerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: AddServerViewModel
+    @State private var confirmingDiscard = false
+    @State private var saveTask: Task<Void, Never>?
     /// True when presented as a sheet (no navigation back button), so a Cancel button is shown.
-    /// When pushed (e.g. from Settings), the navigation back button already cancels.
+    /// When pushed (e.g. from Settings), the back button cancels until something is changed.
     private let isModal: Bool
 
     init(existing: ServerAccount? = nil, isModal: Bool = false) {
@@ -94,16 +96,28 @@ struct AddServerView: View {
                     ProgressView()
                 } else {
                     Button("Save", systemImage: "checkmark", role: .confirm) {
-                        Task { if await viewModel.commit() { dismiss() } }
+                        saveTask = Task { if await viewModel.commit() { dismiss() } }
                     }
                     .disabled(!viewModel.canSave)
                 }
             }
-            if isModal {
+            // With unsaved changes Cancel stands in for the back button, so leaving asks first.
+            if isModal || viewModel.hasChanges {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
+                    Button("Cancel", systemImage: "xmark", role: .cancel) {
+                        if viewModel.hasChanges { confirmingDiscard = true } else { dismiss() }
+                    }
                 }
             }
+        }
+        .navigationBarBackButtonHidden(viewModel.hasChanges)   // also stops the edge swipe back
+        .interactiveDismissDisabled(viewModel.hasChanges)
+        // On the Form, not the toolbar button: a dialog hung off a button the system has moved into
+        // the overflow menu never presents.
+        .confirmationDialog("Discard your changes?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+            // A new server's Save may still be testing the connection; it must not save afterwards.
+            Button("Discard Changes", role: .destructive) { saveTask?.cancel(); dismiss() }
+            Button("Keep Editing", role: .cancel) {}
         }
     }
 
