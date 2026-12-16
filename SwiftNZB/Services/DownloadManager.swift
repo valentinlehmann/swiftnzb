@@ -105,7 +105,8 @@ final class DownloadManager {
                 aggregateBytesPerSecond = 24_600_000
                 activeConnections = 20
             }
-            if UserDefaults.standard.string(forKey: "startSection") == "detail" {
+            let section = UserDefaults.standard.string(forKey: "startSection") ?? ""
+            if section == "detail" || section.hasPrefix("wide-") {
                 AppRouter.shared.selection = activeJobID
             }
             return

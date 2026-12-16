@@ -114,17 +114,24 @@ data without contacting a Usenet server. The English PNGs are in `.build/store/r
 
 For framed images, put `bezel.png` and `background.png` together in `~/Downloads/` or
 `fastlane/screenshot/assets/`. Use a portrait bezel with a transparent screen and a
-background at the final output size (the previous set used 1284 × 2778). The script
+background that can be centre-cropped to 1206 × 2622 for the medium iPhone
+with Dynamic Island slot in App Store Connect. The script
 installs Pillow in a local virtual environment and writes opaque PNGs to
 `.build/store/framed/en-US/`. To adjust placement without another build, run
 `scripts/store_screenshots.sh --frame-only --width 0.82`. Width is a fraction of the canvas.
 The phone is centred unless you set a top margin such as `--top 0.08`.
 
-The manual **Store screenshots** GitHub Actions workflow publishes the captures as a
-downloadable artifact. It frames them only if both assets are checked in under
-`fastlane/screenshot/assets/`. Keep private artwork local and reframe downloaded captures
-by placing the raw PNGs in `.build/store/raw/`. Review the images before uploading them
-to App Store Connect. The existing Fastlane screenshots lane remains available for live downloads.
+The manual **Store screenshots** GitHub Actions workflow runs three jobs in parallel.
+Download the separate iPhone 17, iPad Pro 13″ and iPhone Duo artifacts to review the raw
+and framed captures. The landscape jobs show Downloads, Add Download and Settings.
+The Duo job opens the simulator hinge and checks for a 2853 × 2007 inner display.
+Only GitHub Actions downloads a missing Duo runtime. Nothing uploads to App Store Connect.
+
+For landscape captures set `STORE_DEVICE=ipad` or `STORE_DEVICE=duo` before the command.
+The matching artwork lives under `fastlane/screenshot/assets/<device>/`. To reframe a
+downloaded artifact without a simulator, place its device directory in `.build/store/`
+and run e.g. `STORE_DEVICE=duo scripts/store_screenshots.sh --frame-only`.
+The existing Fastlane screenshots lane remains available for live downloads.
 
 ## Deployment
 

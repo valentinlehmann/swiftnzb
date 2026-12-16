@@ -13,6 +13,9 @@ struct SwiftNZBApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                #if DEBUG && targetEnvironment(simulator)
+                .task { await AppRouter.shared.presentStoreSheet() }
+                #endif
                 .task { Entitlements.shared.start() }
                 .onOpenURL { url in
                     if url.isFileURL { ImportCoordinator.shared.handle(url: url) }

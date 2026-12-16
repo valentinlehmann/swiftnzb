@@ -3,7 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 assets=fastlane/screenshot/assets
-if [[ -z "${CI:-}" && ! -f "$assets/bezel.png" && ! -f "$assets/background.png" ]]; then
+case "${STORE_DEVICE:-iphone}" in
+    iphone) ;;
+    ipad|duo) assets="$assets/$STORE_DEVICE" ;;
+    *) echo "Unknown STORE_DEVICE" >&2; exit 1 ;;
+esac
+if [[ "${STORE_DEVICE:-iphone}" == iphone && -z "${CI:-}" && ! -f "$assets/bezel.png" && ! -f "$assets/background.png" ]]; then
     assets="$HOME/Downloads"
 fi
 derived="$PWD/.build/screenshots"

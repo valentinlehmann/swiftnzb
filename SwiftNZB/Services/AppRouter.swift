@@ -23,6 +23,28 @@ final class AppRouter {
 
     #if DEBUG && targetEnvironment(simulator)
     static let usesDemoJobs = isScreenshotRun && UserDefaults.standard.bool(forKey: "demoJobs")
+
+    func presentStoreSheet() async {
+        guard Self.usesDemoJobs,
+              let section = UserDefaults.standard.string(forKey: "startSection"),
+              section == "wide-settings" || section == "wide-import" else { return }
+        // Let the split view finish selecting the active job before presenting a sheet.
+        do {
+            try await Task.sleep(for: .seconds(1))
+        } catch { return }
+        if section == "wide-settings" {
+            isShowingSettings = true
+            return
+        }
+        SettingsStore.shared.settings.fileSelectionOnImport = true
+        let files = ["Coast", "Mountains", "Forest"].enumerated().map { index, name in
+            var file = NZBFileSummary(subject: name, filename: name + ".zip", groups: [], segments: [])
+            file.totalBytes = 340_000_000 - index * 75_000_000
+            return file
+        }
+        ImportCoordinator.shared.pendingJob = DownloadJob(name: "Travel photos", files: files)
+        ImportCoordinator.shared.isPresentingConfirm = true
+    }
     #endif
 
     /// The Settings sheet. An import closes it, or its confirm sheet would have nowhere to show.

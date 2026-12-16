@@ -5,12 +5,15 @@ The bezel must have a transparent screen surrounded by a continuous frame.
 Apple rejects screenshots carrying an alpha channel, so the result is flattened.
 """
 import argparse, os, sys
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
-def compose(shot_path, bezel_path, background_path, out_path, phone_width_frac, top_frac):
-    shot = Image.open(shot_path).convert("RGB")
+
+def compose(shot_path, bezel_path, background_path, out_path, phone_width_frac, top_frac, *, output_size=None):
+    shot = ImageOps.exif_transpose(Image.open(shot_path)).convert("RGB")
     bezel = Image.open(bezel_path).convert("RGBA")
     bg = Image.open(background_path).convert("RGB")
+    if output_size:
+        bg = ImageOps.fit(bg, output_size, method=Image.Resampling.LANCZOS)
 
     # Only the transparent region connected to the screen centre belongs to the display.
     region = bezel.getchannel("A").point(lambda v: 0 if v < 8 else 255)

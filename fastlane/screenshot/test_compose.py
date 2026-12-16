@@ -18,13 +18,14 @@ class FramingTests(unittest.TestCase):
             draw.rectangle((30, 8, 70, 10), (0, 0, 0, 0))
             draw.rounded_rectangle((12, 16, 91, 175), 12, (0, 0, 0, 0))
             shot = Image.new("RGB", (160, 320), "red")
-            bg = Image.new("RGB", (100, 200), "white")
+            bg = Image.new("RGB", (180, 240), "white")
             for name, image in [("bezel", bezel), ("shot", shot), ("bg", bg)]:
                 image.save(Path(tmp) / f"{name}.png")
-            compose(Path(tmp)/"shot.png", Path(tmp)/"bezel.png", Path(tmp)/"bg.png", out, 1, -1)
+            compose(Path(tmp)/"shot.png", Path(tmp)/"bezel.png", Path(tmp)/"bg.png", out, 1, -1,
+                    output_size=(100, 200))
             with Image.open(out) as result:
                 self.assertEqual(result.mode, "RGB")
-                self.assertEqual(result.size, bg.size)
+                self.assertEqual(result.size, (100, 200))
                 self.assertEqual(result.getpixel((50, 80)), (255, 0, 0))
                 self.assertEqual(result.getpixel((12, 16)), (0, 0, 0))
                 self.assertEqual(result.getpixel((50, 9)), (255, 255, 255))
