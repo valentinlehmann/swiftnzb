@@ -22,7 +22,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '27.2'
+          xcode-version: ${{ matrix.device == 'duo' && '27.3' || '27.2' }}
+      - name: Check inner display support
+        if: matrix.device == 'duo'
+        run: |
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep 'iPhone Duo'
       - run: brew install xcodegen
       - run: scripts/store_screenshots.sh
         env:

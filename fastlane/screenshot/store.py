@@ -70,6 +70,8 @@ def capture(app, raw, device, kind, scenes):
     sim = simctl("create", "SwiftNZB Store", device, runtime)
     try:
         simctl("bootstatus", sim, "-b")
+        if kind == "duo":
+            print(simctl("io", sim, "enumerate"), flush=True)
         simctl("install", sim, str(app))
         simctl("ui", sim, "appearance", "light")
         simctl("status_bar", sim, "override", "--time", "9:41", "--batteryLevel", "100",
