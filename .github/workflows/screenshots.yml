@@ -2,6 +2,11 @@ name: Store screenshots
 on:
   workflow_dispatch:
     inputs:
+      device:
+        description: Device to capture
+        type: choice
+        default: all
+        options: [all, iphone, ipad, duo]
       languages:
         description: Screenshot languages (German currently uses English app text)
         type: choice
@@ -14,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [iphone, ipad, duo]
+        device: ${{ fromJSON(inputs.device == 'all' && '["iphone","ipad","duo"]' || format('["{0}"]', inputs.device)) }}
         locale: ${{ fromJSON(inputs.languages == 'Both' && '["en-US","de-DE"]' || inputs.languages == 'German' && '["de-DE"]' || '["en-US"]') }}
     runs-on: xcode-27
     timeout-minutes: 45
