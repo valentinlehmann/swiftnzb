@@ -121,13 +121,16 @@ installs Pillow in a local virtual environment and writes opaque PNGs to
 `scripts/store_screenshots.sh --frame-only --width 0.82`. Width is a fraction of the canvas.
 The phone is centred unless you set a top margin such as `--top 0.08`.
 
-The manual **Store screenshots** GitHub Actions workflow runs three jobs in parallel.
+The manual **Store screenshots** GitHub Actions workflow runs devices in parallel.
+Select English (default), German or both. German uses regional formatting and system
+controls, but app text remains English until translations are available.
 Download the separate iPhone 17, iPad Pro 13″ and iPhone Duo artifacts to review the raw
 and framed captures. The landscape jobs show Downloads, Add Download and Settings.
-The Duo job checks for a 2853 × 2007 inner display and explicitly opens the hinge on Xcode 27.3+.
+The Duo job checks for a 2853 × 2007 inner display.
 Only GitHub Actions downloads a missing Duo runtime. Nothing uploads to App Store Connect.
 
-For landscape captures set `STORE_DEVICE=ipad` or `STORE_DEVICE=duo` before the command.
+Set `STORE_LOCALE=de-DE` for German (default `en-US`). German raw images go under
+`raw/de-DE/` and framed images under `framed/de-DE/`. For landscape captures set `STORE_DEVICE=ipad` or `STORE_DEVICE=duo` before the command.
 The matching artwork lives under `fastlane/screenshot/assets/<device>/`. To reframe a
 downloaded artifact without a simulator, place its device directory in `.build/store/`
 and run e.g. `STORE_DEVICE=duo scripts/store_screenshots.sh --frame-only`.

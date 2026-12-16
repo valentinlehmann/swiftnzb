@@ -1,6 +1,12 @@
 name: Store screenshots
 on:
   workflow_dispatch:
+    inputs:
+      languages:
+        description: Screenshot languages (German currently uses English app text)
+        type: choice
+        default: English
+        options: [English, German, Both]
 permissions:
   contents: read
 jobs:
@@ -9,19 +15,21 @@ jobs:
       fail-fast: false
       matrix:
         device: [iphone, ipad, duo]
+        locale: ${{ fromJSON(inputs.languages == 'Both' && '["en-US","de-DE"]' || inputs.languages == 'German' && '["de-DE"]' || '["en-US"]') }}
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '27'
+          xcode-version: '27.2'
       - run: brew install xcodegen
       - run: scripts/store_screenshots.sh
         env:
           STORE_DEVICE: ${{ matrix.device }}
+          STORE_LOCALE: ${{ matrix.locale }}
       - uses: actions/upload-artifact@v4
         with:
-          name: swiftNZB-screenshots-${{ matrix.device }}
+          name: swiftNZB-screenshots-${{ matrix.device }}-${{ matrix.locale }}
           path: .build/store/
           if-no-files-found: error

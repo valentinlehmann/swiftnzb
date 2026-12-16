@@ -10,6 +10,8 @@ import time
 from shoot import BUNDLE, HISTORY, container, finished_file, job, jobs_path, launch, sh
 
 ROOT = Path(__file__).resolve().parents[2]
+LOCALE = os.getenv("STORE_LOCALE", "en-US")
+LANGUAGE, REGION = LOCALE.split("-")
 DEVICES = {
     "iphone": ("iPhone-17", (1206, 2622)),
     "ipad": ("iPad-Pro-13-inch-M5-12GB", (2752, 2064)),
@@ -42,10 +44,12 @@ def compatible_runtime(device):
 def landscape(sim, raw, kind, scenes):
     with tempfile.TemporaryDirectory() as output:
         subprocess.run([
-            "xcodebuild", "-quiet", "test-without-building", "-project", "SwiftNZB.xcodeproj", "-scheme", "SwiftNZB",
+            "xcodebuild", "test-without-building", "-project", "SwiftNZB.xcodeproj", "-scheme", "SwiftNZB",
             "-derivedDataPath", str(ROOT / ".build/screenshots"), "-destination", f"platform=iOS Simulator,id={sim}",
+            "-testLanguage", LANGUAGE, "-testRegion", REGION,
             "-parallel-testing-enabled", "NO", "-only-testing:SwiftNZBUITests/StoreLandscapeTests",
-        ], env=dict(os.environ, TEST_RUNNER_STORE_OUT=output, TEST_RUNNER_STORE_DEVICE=kind), check=True)
+        ], env=dict(os.environ, TEST_RUNNER_STORE_OUT=output, TEST_RUNNER_STORE_DEVICE=kind,
+                    TEST_RUNNER_STORE_LOCALE=LOCALE), check=True)
         for index, scene in enumerate(scenes, 1):
             name = f"{index:02d}-{scene}.png"
             (raw / name).write_bytes((Path(output) / name).read_bytes())
@@ -76,7 +80,7 @@ def capture(app, raw, device, kind, scenes):
         if kind != "iphone":
             return landscape(sim, raw, kind, scenes)
         for index, scene in enumerate(scenes, 1):
-            launch(sim, scene, demo=True)
+            launch(sim, scene, LOCALE.replace("-", "_"), LANGUAGE, demo=True)
             time.sleep(5)
             if list(data.parent.glob("jobs.corrupt-*")):
                 raise RuntimeError("The app couldn't read the screenshot fixtures")
@@ -106,20 +110,23 @@ def main():
         base /= kind
     scenes = ("downloads", "import" if wide else "detail", "settings")
     raw = base / "raw"
+    if LOCALE != "en-US":
+        raw /= LOCALE
     if args.app:
         capture(args.app, raw, args.device or "com.apple.CoreSimulator.SimDeviceType." + model, kind, scenes)
     if args.raw_only:
         return
     from compose import compose
-    out = base / "framed/en-US"
+    out = base / "framed" / LOCALE
     out.mkdir(parents=True, exist_ok=True)
     for index, scene in enumerate(scenes, 1):
         name = f"{index:02d}-{scene}.png"
         if wide:
-            from PIL import Image
+            from PIL import Image, ImageOps
             with Image.open(raw / name) as shot:
-                if shot.size != size:
-                    raise ValueError(f"{kind} expected {size}, got {shot.size} for {name}")
+                actual = ImageOps.exif_transpose(shot).size
+                if actual != size:
+                    raise ValueError(f"{kind} expected {size}, got {actual} for {name}")
         width = args.width if args.width is not None else (.88 if wide else .82)
         compose(raw / name, args.bezel, args.background, out / name, width, args.top, output_size=size)
         print(out / name)

@@ -7,6 +7,8 @@ final class StoreLandscapeTests: XCTestCase {
         guard let path = environment["STORE_OUT"] else {
             throw XCTSkip("Run through the store screenshot workflow")
         }
+        let locale = try XCTUnwrap(environment["STORE_LOCALE"])
+        let language = String(locale.prefix(2))
         let device = XCUIDevice.shared
         // Xcode 27.2 boots the Duo with its default display. Newer SDKs can set the angle.
         #if HAS_XCUI_HINGE
@@ -19,7 +21,8 @@ final class StoreLandscapeTests: XCTestCase {
         device.orientation = .landscapeRight
         for scene in ["01-downloads", "02-import", "03-settings"] {
             app.launchArguments = ["-startSection", "wide-" + scene.dropFirst(3), "-demoJobs", "YES",
-                                   "-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
+                                   "-AppleLocale", locale.replacingOccurrences(of: "-", with: "_"),
+                                   "-AppleLanguages", "(\(language))"]
             app.launch()
             device.orientation = .landscapeRight
             sleep(4)
