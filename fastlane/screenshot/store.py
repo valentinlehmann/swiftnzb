@@ -42,7 +42,7 @@ def compatible_runtime(device):
 def landscape(sim, raw, kind, scenes):
     with tempfile.TemporaryDirectory() as output:
         subprocess.run([
-            "xcodebuild", "-quiet", "test", "-project", "SwiftNZB.xcodeproj", "-scheme", "SwiftNZB",
+            "xcodebuild", "-quiet", "test-without-building", "-project", "SwiftNZB.xcodeproj", "-scheme", "SwiftNZB",
             "-derivedDataPath", str(ROOT / ".build/screenshots"), "-destination", f"platform=iOS Simulator,id={sim}",
             "-parallel-testing-enabled", "NO", "-only-testing:SwiftNZBUITests/StoreLandscapeTests",
         ], env=dict(os.environ, TEST_RUNNER_STORE_OUT=output, TEST_RUNNER_STORE_DEVICE=kind), check=True)

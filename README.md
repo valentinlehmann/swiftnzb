@@ -124,7 +124,7 @@ The phone is centred unless you set a top margin such as `--top 0.08`.
 The manual **Store screenshots** GitHub Actions workflow runs three jobs in parallel.
 Download the separate iPhone 17, iPad Pro 13″ and iPhone Duo artifacts to review the raw
 and framed captures. The landscape jobs show Downloads, Add Download and Settings.
-The Duo job opens the simulator hinge and checks for a 2853 × 2007 inner display.
+The Duo job checks for a 2853 × 2007 inner display and explicitly opens the hinge on Xcode 27.3+.
 Only GitHub Actions downloads a missing Duo runtime. Nothing uploads to App Store Connect.
 
 For landscape captures set `STORE_DEVICE=ipad` or `STORE_DEVICE=duo` before the command.

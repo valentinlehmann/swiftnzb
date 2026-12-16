@@ -16,8 +16,16 @@ if [[ ${1:-} == --frame-only ]]; then
     shift
 else
     xcodegen generate
+    build_args=(CODE_SIGNING_ALLOWED=NO build)
+    if [[ "${STORE_DEVICE:-iphone}" != iphone ]]; then
+        build_args=(build-for-testing)
+        frameworks="$(xcode-select -p)/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks"
+        if [[ -f "$frameworks/XCUIAutomation.framework/Headers/XCUIHinge.h" ]]; then
+            build_args+=('OTHER_SWIFT_FLAGS=$(inherited) -DHAS_XCUI_HINGE')
+        fi
+    fi
     xcodebuild -quiet -project SwiftNZB.xcodeproj -scheme SwiftNZB -configuration Debug \
-        -destination 'generic/platform=iOS Simulator' -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO build
+        -destination 'generic/platform=iOS Simulator' -derivedDataPath "$derived" "${build_args[@]}"
     set -- --app "$derived/Build/Products/Debug-iphonesimulator/SwiftNZB.app" "$@"
     if [[ ! -f "$assets/bezel.png" || ! -f "$assets/background.png" ]]; then
         echo "Capturing raw images only. Add bezel.png and background.png to $assets to frame them."
