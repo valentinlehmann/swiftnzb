@@ -66,8 +66,6 @@ def capture(app, raw, device, kind, scenes):
     sim = simctl("create", "SwiftNZB Store", device, runtime)
     try:
         simctl("bootstatus", sim, "-b")
-        if kind == "duo":
-            print(simctl("io", sim, "enumerate"), flush=True)
         simctl("install", sim, str(app))
         simctl("ui", sim, "appearance", "light")
         simctl("status_bar", sim, "override", "--time", "9:41", "--batteryLevel", "100",
@@ -123,7 +121,9 @@ def main():
             from PIL import Image, ImageOps
             with Image.open(raw / name) as shot:
                 actual = ImageOps.exif_transpose(shot).size
-                if actual != size:
+                # XCTest on iOS 27.3 rounds the open Duo display down by one
+                # pixel on each axis. The compositor still uses the ASC canvas.
+                if actual != size and not (kind == "duo" and actual == (2852, 2006)):
                     raise ValueError(f"{kind} expected {size}, got {actual} for {name}")
         width = args.width if args.width is not None else (.88 if wide else .82)
         compose(raw / name, args.bezel, args.background, out / name, width, args.top, output_size=size)

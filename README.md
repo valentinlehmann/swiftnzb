@@ -126,7 +126,8 @@ Select English (default), German or both. German uses regional formatting and sy
 controls, but app text remains English until translations are available.
 Download the separate iPhone 17, iPad Pro 13″ and iPhone Duo artifacts to review the raw
 and framed captures. The landscape jobs show Downloads, Add Download and Settings.
-The Duo job checks for a 2853 × 2007 inner display.
+The Duo job uses Xcode and iOS 27.3 to open the hinge. XCTest can round the inner
+capture down to 2852 × 2006. The framed PNG is always 2853 × 2007.
 Only GitHub Actions downloads a missing Duo runtime. Nothing uploads to App Store Connect.
 
 Set `STORE_LOCALE=de-DE` for German (default `en-US`). German raw images go under
