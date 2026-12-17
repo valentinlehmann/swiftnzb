@@ -60,10 +60,6 @@ def capture(app, raw, device, kind, scenes):
         return sh("xcrun", "simctl", *args, **kwargs)
 
     runtime = compatible_runtime(device)
-    if not runtime and kind == "duo" and os.getenv("GITHUB_ACTIONS") == "true":
-        # Some runner images have an older iOS runtime that lacks the Duo.
-        subprocess.run(["xcodebuild", "-downloadPlatform", "iOS"], check=True)
-        runtime = compatible_runtime(device)
     if not runtime:
         raise RuntimeError(f"No installed runtime supports {device}")
     print(f"Capturing {device} on {runtime}", flush=True)

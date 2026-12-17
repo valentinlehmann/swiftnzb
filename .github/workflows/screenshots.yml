@@ -31,6 +31,9 @@ jobs:
       - name: Check inner display support
         if: matrix.device == 'duo'
         run: |
+          if ! xcrun simctl list runtimes available | grep -q 'iOS 27.3 '; then
+            xcodebuild -downloadPlatform iOS -buildVersion 27.3
+          fi
           xcrun simctl list runtimes
           xcrun simctl list devicetypes | grep 'iPhone Duo'
       - run: brew install xcodegen
