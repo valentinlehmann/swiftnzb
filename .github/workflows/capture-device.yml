@@ -1,0 +1,95 @@
+name: Capture device
+on:
+  workflow_call:
+    inputs:
+      device:
+        required: true
+        type: string
+      locale:
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  STORE_DEVICE: ${{ inputs.device }}
+  STORE_LOCALE: ${{ inputs.locale }}
+
+# Hosted xcode-27 images can differ during rollouts. Each job gets a fresh VM.
+# Keep retries inside one matrix entry so each locale has its own result.
+jobs:
+  capture:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    outputs: &result
+      retry: ${{ steps.toolchain.outputs.retry }}
+    steps: &capture
+      - name: Find a Duo-capable Xcode
+        if: inputs.device == 'duo'
+        id: toolchain
+        run: |
+          for app in /Applications/Xcode_27.3.app /Applications/Xcode*.app; do
+            developer="$app/Contents/Developer"
+            frameworks="$developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks"
+            if [[ -f "$frameworks/XCUIAutomation.framework/Headers/XCUIHinge.h" ]]; then
+              sudo xcode-select --switch "$developer"
+              xcodebuild -version
+              exit 0
+            fi
+          done
+          ls -d /Applications/Xcode*.app
+          if [[ "${LAST_ATTEMPT:-}" == true ]]; then
+            echo "::error::No runner provided Xcode 27.3 or newer with XCUIHinge in four attempts. Retry the Duo lane later."
+            exit 1
+          fi
+          echo "::notice::Missing XCUIHinge on this runner. Retrying on a fresh VM."
+          echo "retry=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.toolchain.outputs.retry != 'true'
+      - uses: maxim-lobanov/setup-xcode@v1
+        if: inputs.device != 'duo'
+        with:
+          xcode-version: '27.2'
+      - name: Check inner display support
+        if: inputs.device == 'duo' && steps.toolchain.outputs.retry != 'true'
+        run: |
+          if ! xcrun simctl list runtimes available | grep -F 'iOS 27.3 '; then
+            xcodebuild -downloadPlatform iOS -buildVersion 27.3
+          fi
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep 'iPhone Duo'
+      - name: Capture and frame screenshots
+        if: steps.toolchain.outputs.retry != 'true'
+        run: |
+          brew install xcodegen
+          scripts/store_screenshots.sh
+      - uses: actions/upload-artifact@v4
+        if: steps.toolchain.outputs.retry != 'true'
+        with:
+          name: swiftNZB-screenshots-${{ inputs.device }}-${{ inputs.locale }}
+          path: .build/store/
+          if-no-files-found: error
+
+  retry:
+    needs: capture
+    if: needs.capture.outputs.retry == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    outputs: *result
+    steps: *capture
+
+  retry_again:
+    needs: retry
+    if: needs.retry.outputs.retry == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    outputs: *result
+    steps: *capture
+
+  final_attempt:
+    env:
+      LAST_ATTEMPT: "true"
+    needs: retry_again
+    if: needs.retry_again.outputs.retry == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps: *capture
