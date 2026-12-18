@@ -143,3 +143,7 @@ Signing uses Fastlane **match**. One-time setup: `bundle exec fastlane register_
 [MIT](LICENSE). PAR2 verify/repair is a clean-room implementation (no GPL) and RAR extraction
 uses the App-Store-acceptable UnRAR library, so the app is safe for public App Store
 distribution.
+
+## AI assistance
+
+I built SwiftNZB with extensive help from AI tools.
