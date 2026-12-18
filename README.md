@@ -131,7 +131,9 @@ to App Store Connect. The existing Fastlane screenshots lane remains available f
 Signing uses Fastlane **match**. One-time setup: `bundle exec fastlane register_ids`, then
 `match development` / `match appstore`.
 
-- **TestFlight** — every push to `main` runs GitHub Actions → `fastlane beta`.
+- **TestFlight** — in GitHub Actions, select **build-ios-app** → **Run workflow** and choose
+  a branch, or push a tag matching `v*-beta.*` (for example, `v1.3.0-beta.1`). Both run
+  `fastlane beta`. Pushes to `main` and stable tags such as `v1.3.0` skip TestFlight.
 - **App Store** — manually trigger the *release* workflow (or run `fastlane release`) to upload
   the binary + listing metadata. It does **not** auto-submit for review; finish in App Store
   Connect (attach the demo NZB, add screenshots, press Submit).

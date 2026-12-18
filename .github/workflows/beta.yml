@@ -3,14 +3,8 @@ on:
   # Manual trigger so a fix can get a TestFlight build from its branch, before it lands on main.
   workflow_dispatch:
   push:
-    branches:
-      - 'main'
-    # Docs and the GitHub Pages site (docs/) don't affect the app — don't spend a
-    # TestFlight build on them. Pages deploys via its own workflow, unaffected by this.
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - 'LICENSE'
+    tags:
+      - 'v*-beta.*'
 jobs:
   build:
     runs-on: xcode-27   # macos-latest has no Xcode 27; from April 2027 uploads need the iOS 27 SDK (ITMS-90725)
